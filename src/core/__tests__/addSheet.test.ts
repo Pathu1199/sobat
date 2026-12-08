@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import foodsJson from '../../data/foods.json';
-import { addRows, addsIntoMeal, alreadySaved, filledIn, menuSave, offersPlanned, offersYesterday, plannedSummary, quickActions, quickColumns, removeUndoSteps, repeatItems, sheetMode, slotAllowance, slotBefore, slotLine, slotLineText, startLines, startSlot, switchDraft, undoSteps, yesterdayIn } from '../addSheet';
+import { addRows, addsIntoMeal, alreadySaved, filledIn, menuSave, offersPlanned, offersYesterday, opensHome, plannedSummary, planTaps, quickActions, removeUndoSteps, repeatItems, sheetMode, slotAllowance, slotBefore, slotLine, slotLineText, startLines, startSlot, switchDraft, undoSteps, yesterdayIn } from '../addSheet';
 import { addLine, basketFromLines, lineOf, setCount, slotPreview, type BasketLine } from '../basket';
 import { keysOf, makeT } from '../../i18n';
 import { addSkip } from '../menu';
@@ -47,25 +47,26 @@ describe('addRows', () => {
   });
 });
 
-describe('quickActions: ➕ logs anything', () => {
-  it('offers Food, Water, Walk, Weight and Routine when logging today, Food and Routine as panels of the sheet', () => {
-    expect(quickActions('log', true).map((q) => `${q.key}${q.panel ? ' panel' : ''}`)).toEqual(['food panel', 'water', 'walk', 'weight', 'routine panel']);
+describe('quickActions: the tiles on the first view of ➕', () => {
+  it('offers Food, Water, Weight and Sleep when logging today, each with a line of what it does', () => {
+    expect(quickActions('log', true).map((q) => q.key)).toEqual(['food', 'water', 'weight', 'sleep']);
+    expect(quickActions('log', true).every((q) => q.subKey.length > 0)).toBe(true);
   });
 
   it('leaves the weight out on another day, and offers nothing while a menu is being changed', () => {
-    expect(quickActions('log', false).map((q) => q.key)).toEqual(['food', 'water', 'walk', 'routine']);
+    expect(quickActions('log', false).map((q) => q.key)).toEqual(['food', 'water', 'sleep']);
     expect(quickActions('plan', true)).toEqual([]);
   });
 
-  it('names every action in all three languages', () => {
+  it('names every tile and its line in all three languages', () => {
     // t() falls back to English, so the language's own dictionary is what is checked.
     for (const lang of ['en', 'mr', 'hi'] as const) {
       const own = keysOf(lang);
-      const needed = [...quickActions('log', true).map((q) => q.labelKey), 'add_any', 'quick_water_a11y', 'quick_walk_a11y'];
+      const needed = [...quickActions('log', true).flatMap((q) => [q.labelKey, q.subKey]), 'add_what', 'add_back', 'add_from_plan', 'add_from_plan_day', 'add_log_one', 'add_log_slot_a11y', 'add_logged_done', 'quick_water_a11y'];
       for (const key of needed) expect(own, `${lang} ${key}`).toContain(key);
-      const t = makeT(lang);
-      for (const q of quickActions('log', true)) expect(t(q.labelKey), `${lang} ${q.key}`).not.toBe(q.labelKey);
     }
+    // The water tile's line says how much a tap adds.
+    expect(makeT('mr')('add_tile_water_sub')).toContain('{ml}');
   });
 
   it('names the walk in Hindi by the word the tile shows, so voice control reaches it', () => {
@@ -74,38 +75,16 @@ describe('quickActions: ➕ logs anything', () => {
   });
 });
 
-describe('quickColumns: the quick row never cuts a label', () => {
-  it('keeps every tile in one line while each label has room', () => {
-    expect(quickColumns(300, 13, 5)).toBe(5);
-    expect(quickColumns(280, 12, 5)).toBe(5);
-    expect(quickColumns(350, 16, 5)).toBe(5);
-    expect(quickColumns(280, 16, 4)).toBe(4);
+describe('opensHome: where the sheet starts', () => {
+  it('on its first view when logging with nothing asked for, as from the ➕', () => {
+    expect(opensHome({}, 'log')).toBe(true);
+    expect(opensHome({ lines: [] }, 'log')).toBe(true);
   });
 
-  it('breaks the row into lines of half, 3 + 2 or 2 + 2, when the larger text needs more room', () => {
-    expect(quickColumns(280, 15, 5)).toBe(3);
-    expect(quickColumns(280, 16, 5)).toBe(3);
-    expect(quickColumns(335, 16, 5)).toBe(3);
-    expect(quickColumns(200, 16, 4)).toBe(2);
-  });
-
-  it('breaks a row 280 wide at normal text: "Routine" is 47.2 points there and the tile has 47, which cut it to "Routi…" in the web preview at 322 wide', () => {
-    expect(quickColumns(280, 13, 5)).toBe(3);
-  });
-
-  it('counts a tile in whole points, as the sheet lays it out: 51.5 is 51, whose 47 points of label room are short of the 47.2 "Routine" needs', () => {
-    // Five tiles and four gaps of 6 in a row of 281.5: 51.5 each, 51 when rounded down.
-    expect(quickColumns(281.5, 13, 5)).toBe(3);
-    // At 284 the tile is a whole 52, room 48: one line; a hair under it, 51.98, is 51 again.
-    expect(quickColumns(284, 13, 5)).toBe(5);
-    expect(quickColumns(283.9, 13, 5)).toBe(3);
-  });
-
-  it('keeps 375 wide at normal and larger text in one line, and at the largest text breaks it 3 + 2', () => {
-    // The row is 333 wide in the sheet at 375 (20 points of padding and the hairline each side).
-    expect(quickColumns(333, 13, 5)).toBe(5);
-    expect(quickColumns(333, 14.56, 5)).toBe(5);
-    expect(quickColumns(333, 16.25, 5)).toBe(3);
+  it('on the food search for a slot, with foods handed over, or while a menu is being changed', () => {
+    expect(opensHome({ slotId: 'lunch' }, 'log')).toBe(false);
+    expect(opensHome({ lines: [{ foodId: 'poha', unit: 'katori', qty: 1 }] }, 'log')).toBe(false);
+    expect(opensHome({}, 'plan')).toBe(false);
   });
 });
 
@@ -471,5 +450,45 @@ describe('plannedSummary: the foods of eating as planned', () => {
 
   it("in the person's language; a food that is gone, or an amount of nothing, is left out as it is when logged", () => {
     expect(plannedSummary([{ foodId: 'poha', unit: 'katori', qty: 1.5 }, { foodId: 'no-such-food', unit: 'katori', qty: 1 }, { foodId: 'chapati', unit: 'piece', qty: 0 }], foods, 'mr')).toBe(`${food('poha').name_mr} 1½ × 1 वाटी (150 ग्रॅ)`);
+  });
+});
+
+describe("planTaps: the first view's one-tap list", () => {
+  const lines = [{ foodId: 'poha', unit: 'katori', qty: 1 }];
+  const meals = [
+    { id: 'breakfast', lines },
+    { id: 'lunch', lines },
+    { id: 'snack', lines: [] },
+    { id: 'dinner', lines },
+  ];
+  const state = (id: string, extra: { skipped?: boolean; meals?: Meal[] } = {}) => ({ slot: { id } as never, skipped: extra.skipped ?? false, meals: extra.meals ?? [] });
+  const base = { mode: 'log' as const, date: '2026-10-28', today: '2026-10-28', meals, foods, states: meals.map((m) => state(m.id)), done: new Set<string>() };
+  const kcal = offersPlanned({ mode: 'log', date: '2026-10-28', today: '2026-10-28', lines, foods, slotMeals: [] }) ? Math.round(lineInfo(lines[0], foods)?.kcal ?? 0) : 0;
+
+  it('lists the slots the sheet would log as planned, in the menu order, with their planned calories', () => {
+    const taps = planTaps(base);
+    expect(taps.map((x) => x.slotId)).toEqual(['breakfast', 'lunch', 'dinner']);
+    expect(taps.every((x) => !x.done && x.kcal > 0)).toBe(true);
+    expect(taps[0].kcal).toBe(kcal);
+  });
+
+  it('leaves out a slot already eaten or skipped, and keeps one holding only the meal filled in from the plan', () => {
+    const states = [
+      state('breakfast', { meals: [meal('m1', '2026-10-28', 'breakfast', 'manual')] }),
+      state('lunch', { skipped: true }),
+      state('snack'),
+      state('dinner', { meals: [meal('auto-dinner', '2026-10-28', 'dinner', 'auto')] }),
+    ];
+    expect(planTaps({ ...base, states }).map((x) => x.slotId)).toEqual(['dinner']);
+  });
+
+  it('keeps a slot logged from the list in its place, as done, so the list does not jump under the finger', () => {
+    const states = [state('breakfast', { meals: [meal('m1', '2026-10-28', 'breakfast', 'plan')] }), state('lunch'), state('snack'), state('dinner')];
+    expect(planTaps({ ...base, states, done: new Set(['breakfast']) }).map((x) => `${x.slotId}${x.done ? ' done' : ''}`)).toEqual(['breakfast done', 'lunch', 'dinner']);
+  });
+
+  it('offers nothing on a date after today or while a menu is being changed', () => {
+    expect(planTaps({ ...base, date: '2026-10-29' })).toEqual([]);
+    expect(planTaps({ ...base, mode: 'plan' })).toEqual([]);
   });
 });

@@ -78,45 +78,62 @@ export function sheetMode(date: ISODate, today: ISODate, asked?: 'log' | 'plan')
   return date > today ? 'plan' : (asked ?? 'log');
 }
 
-/** One of the quick actions above the food search: Food and Routine are panels of the sheet, the rest log in one tap. */
-export type QuickKey = 'food' | 'water' | 'walk' | 'weight' | 'routine';
-export type QuickAction = { key: QuickKey; icon: string; labelKey: string; panel: boolean };
+/** One of the big tiles on the ➕ sheet's first view: Food opens the food search, the rest log or open their own entry. */
+export type QuickKey = 'food' | 'water' | 'weight' | 'sleep';
+export type QuickAction = { key: QuickKey; icon: string; labelKey: string; subKey: string };
 
 /**
- * The row of quick actions at the top of the ➕ sheet, so ➕ logs anything:
- * Food (the food search, where the sheet opens), Water (a bottle), Walk (ten
- * minutes), Weight (the weight entry) and Routine (the day's list, to tick or
- * start). Only when logging: a menu being changed is food alone. The weight
- * only on today, the one day a weigh-in is entered for.
+ * The tiles on the ➕ sheet's first view, two to a row, each with a line of what it does: Food (search or photo), Water (a
+ * bottle, in one tap), Weight (the weight entry) and Sleep (the morning check-in). Only when logging: a menu being changed is
+ * food alone. The weight only on today, the one day a weigh-in is entered for. A walk is logged from Today's Walk tile, and
+ * the routine from its card and page.
  */
 export function quickActions(mode: 'log' | 'plan', isToday: boolean): QuickAction[] {
   if (mode === 'plan') return [];
-  const weight: QuickAction[] = isToday ? [{ key: 'weight', icon: 'scale-outline', labelKey: 'add_weight', panel: false }] : [];
+  const weight: QuickAction[] = isToday ? [{ key: 'weight', icon: 'scale-outline', labelKey: 'add_weight', subKey: 'add_tile_weight_sub' }] : [];
   return [
-    { key: 'food', icon: 'restaurant-outline', labelKey: 'quick_food', panel: true },
-    { key: 'water', icon: 'water-outline', labelKey: 'water', panel: false },
-    { key: 'walk', icon: 'walk-outline', labelKey: 'tile_walk', panel: false },
+    { key: 'food', icon: 'restaurant-outline', labelKey: 'quick_food', subKey: 'add_tile_meal_sub' },
+    { key: 'water', icon: 'water-outline', labelKey: 'water', subKey: 'add_tile_water_sub' },
     ...weight,
-    { key: 'routine', icon: 'book-outline', labelKey: 'abhyas', panel: true },
+    { key: 'sleep', icon: 'moon-outline', labelKey: 'add_tile_sleep', subKey: 'add_tile_sleep_sub' },
   ];
 }
 
 /**
- * Room a tile's one-word label needs, in ems of its size: "Routine", the widest label in all three languages (दिनचर्या
- * is 3.1 em, दिनक्रम 3.0), is 3.63 em at 13 points in the web's system font (47.2 points), the widest of the fonts the app
- * runs in. The tile's width is rounded down to a whole point, as the sheet does, inside `quickColumns`, so this holds the
- * label's own width and nothing for the rounding.
+ * Whether the sheet opens on its first view (the tiles and the day's plan) or straight on the food search: the first view
+ * when logging with nothing asked for, as from the ➕; the food search when a slot or foods were handed over (a meal's
+ * "Change", the menu's own add) or a menu is being changed.
  */
-export const QUICK_LABEL_EM = 3.63;
-export const QUICK_GAP = 6;
+export function opensHome(request: { mode?: 'log' | 'plan'; slotId?: string; lines?: readonly unknown[] }, mode: 'log' | 'plan'): boolean {
+  return mode === 'log' && !request.slotId && !(request.lines && request.lines.length > 0);
+}
 
 /**
- * How many tiles fit in a line of the quick row: all of them while each label has room, otherwise the row breaks into lines of half (3 + 2,
- * or 2 + 2). The room is the tile as the sheet lays it out, whole points (a tile 51.2 wide is 51), less its 2 points of padding each side.
+ * The first view's one-tap list: the day's slots the sheet offers to log as planned (`offersPlanned`), skipped ones left out,
+ * in the menu's order, each with its planned calories; and those logged from the list while the sheet is open, kept in their
+ * place as done, so the list does not jump under the finger.
  */
-export function quickColumns(rowWidth: number, labelSize: number, count: number): number {
-  const room = Math.floor((rowWidth - (count - 1) * QUICK_GAP) / count) - 4;
-  return room >= QUICK_LABEL_EM * labelSize ? count : Math.ceil(count / 2);
+export function planTaps(input: {
+  mode: 'log' | 'plan';
+  date: ISODate;
+  today: ISODate;
+  meals: readonly Pick<PlanMeal, 'id' | 'lines'>[];
+  foods: FoodItem[];
+  states: readonly Pick<SlotState, 'slot' | 'skipped' | 'meals'>[];
+  done: ReadonlySet<string>;
+}): { slotId: string; kcal: number; done: boolean }[] {
+  const out: { slotId: string; kcal: number; done: boolean }[] = [];
+  for (const m of input.meals) {
+    const kcal = plannedKcal(m.lines, input.foods);
+    if (input.done.has(m.id)) {
+      out.push({ slotId: m.id, kcal, done: true });
+      continue;
+    }
+    const st = input.states.find((x) => x.slot.id === m.id);
+    if (st?.skipped) continue;
+    if (offersPlanned({ mode: input.mode, date: input.date, today: input.today, lines: m.lines, foods: input.foods, slotMeals: st?.meals ?? [] })) out.push({ slotId: m.id, kcal, done: false });
+  }
+  return out;
 }
 
 /**
