@@ -31,7 +31,7 @@ import { useRecordOn } from '../../store/useRecordOn';
 import { BiText, Btn, Card, Divider, Micro, Pill, Row, Small } from '../../ui/components';
 import { C, F, lh, S } from '../../ui/theme';
 import { TintBand, TopBar } from '../../ui/TopBar';
-import { PLUS_LIFT } from '../../ui/barGeometry';
+import { ADD_RISE } from '../../ui/barGeometry';
 import { useBreakpoint, useIsWide } from '../../ui/useBreakpoint';
 
 /** A text link a finger tall: the words stay small, the box around them is the 44 point control. */
@@ -447,7 +447,7 @@ export default function CoachScreen() {
           </ScrollView>
 
           {chatOpen ? (
-          <View style={{ padding: 12, paddingBottom: barShown ? 12 + PLUS_LIFT : 12, borderTopWidth: S.hairline, borderTopColor: C.border, backgroundColor: C.bgAlt }}>
+          <View style={{ padding: 12, paddingBottom: barShown ? 12 + ADD_RISE : 12, borderTopWidth: S.hairline, borderTopColor: C.border, backgroundColor: C.bgAlt }}>
             <View style={{ maxWidth: 780, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <ChatInput value={input} onChangeText={setInput} placeholder={t('ask_placeholder')} onSubmit={() => send(input)} />

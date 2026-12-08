@@ -25,7 +25,7 @@ const SPARK_COUNT = 12;
  * Progress's one weight card: the weight smoothed over a week of the
  * calendar and its change over three weeks or more, in the weeks it really
  * spans (the same weight and change as Today's Weight tile, `shownWeight`),
- * the last twelve weigh-ins as a line, and the goal with the date it comes at
+ * the last twelve weigh-ins as a line, where it started and the kilos lost, and the goal with the date it comes at
  * the target pace, year included. A latest weigh-in more than thirty days old
  * says when it was instead of a change. A tap opens the weight entry, as the
  * Weight tile's does; a screen reader hears the card's words and then what
@@ -50,6 +50,12 @@ export function WeightTrendCard() {
       : plan.etaAtTarget
         ? fill(t('progress_goal_by'), { goal, date: formatDayMonthYear(plan.etaAtTarget, lang) })
         : fill(t('progress_goal'), { goal });
+  // Where the line started and how far it has come, beside the goal: "Start 88 kg · 3.4 kg lost".
+  const start = shortDecimal(plan.startKg);
+  const startWords =
+    Math.abs(plan.lostKg) < 0.05
+      ? fill(t('progress_start'), { start })
+      : fill(t(plan.lostKg > 0 ? 'progress_start_lost' : 'progress_start_gained'), { start, kg: oneDecimal(Math.abs(plan.lostKg)) });
   const change = trend?.change ?? null;
   const changeWords = !trend
     ? ''
@@ -62,7 +68,7 @@ export function WeightTrendCard() {
   const kgWords = trend ? `${oneDecimal(trend.kg)} ${kg}` : t('progress_no_weight');
   // One full stop between two parts, even where a part ends with its own ("No weigh-in yet."); what the tap does last, in the
   // name, since the web reads no hint.
-  const label = spokenLine([`${t('progress_trend')}: ${kgWords}`, changeWords, goalWords, t('tile_hint_weight')]);
+  const label = spokenLine([`${t('progress_trend')}: ${kgWords}`, changeWords, startWords, goalWords, t('tile_hint_weight')]);
 
   // The entry is a modal beside the card, not inside it, so it never adds to the card's own spacing.
   return (
@@ -96,7 +102,7 @@ export function WeightTrendCard() {
           ) : (
             <Small color={C.textDim}>{t('progress_no_weight')}</Small>
           )}
-          <Small color={C.textDim}>{goalWords}</Small>
+          <Small color={C.textDim}>{`${startWords} · ${goalWords}`}</Small>
         </Pressable>
       </Card>
       <WeightSheet open={open} onClose={() => setOpen(false)} />

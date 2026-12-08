@@ -308,6 +308,18 @@ function withAbhyasCard(cards: AppState['settings']['todayCards']): AppState['se
   return [...rest.slice(0, after), { id: 'abhyas', on: true }, ...rest.slice(after)];
 }
 
+/**
+ * Version 9: the simpler layout, for someone who never used the Abhyas list. The Abhyas tab version 8 put in front of a lone
+ * extra tab goes (Today · Routine · ➕ · Progress · Me becomes Today · Progress · Me, ➕ floating above as "Log"), and the Abhyas
+ * card on Today goes off, where it stood; both stay one tap away, in Me and in Customize. A bar with Abhyas anywhere else is
+ * the user's own and kept, and someone with an Abhyas job, even one archived since, keeps the bar and the card as they are.
+ */
+function simplerLayout(settings: AppState['settings'], usedAbhyas: boolean): void {
+  if (usedAbhyas) return;
+  if (settings.tabs.length === 2 && settings.tabs[0] === 'abhyas') settings.tabs = [settings.tabs[1]];
+  settings.todayCards = settings.todayCards.map((c) => (c.id === 'abhyas' ? { ...c, on: false } : c));
+}
+
 /** The records of a list that have the shape the app reads; a record in any other shape, from a file or sync, is dropped rather than thrown on later. */
 function wellFormed<T>(v: unknown, ok: (r: unknown) => r is T): T[] {
   return Array.isArray(v) ? v.filter(ok) : [];
@@ -363,6 +375,8 @@ export function migrateState(raw: unknown, now: Date = new Date(), movedOn: ISOD
     settings.todayCards = withAbhyasCard(settings.todayCards);
     settings.tabs = withAbhyasTab(settings.tabs);
   }
+  // Version 9: fewer tabs and cards for someone the Abhyas list never had a job for; after version 8, which may have just added them.
+  if (fromVersion < 9) simplerLayout(settings, Array.isArray(raw.abhyasItems) && raw.abhyasItems.length > 0);
   const profile = { ...EMPTY_STATE.profile, ...(raw.profile as object) } as AppState['profile'];
   if (profile.startWeightKg === undefined) {
     const dated = (w: unknown): w is AppState['weights'][number] => isRecord(w) && typeof w.date === 'string';

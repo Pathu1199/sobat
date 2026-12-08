@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { makeT } from '../../i18n';
-import { addSlot, barItems, extraItem, goalLine, hrefOf, meRows, routeAt, viewedDate } from '../bar';
+import { addFloats, addSlot, barItems, extraItem, goalLine, hrefOf, meRows, routeAt, tabsOnly, viewedDate } from '../bar';
 import { firstName } from '../todayLayout';
 import { TAB_IDS, DEFAULT_TABS } from '../tabs';
 
@@ -34,13 +34,15 @@ describe('barItems', () => {
     expect(makeT('mr')(extraItem('abhyas').labelKey)).toBe('दिनक्रम');
   });
 
-  it('the bar a new user starts with is balanced, two tabs each side of ➕: Today · Abhyas · ➕ · Progress · Me', () => {
-    expect(barItems(DEFAULT_TABS).map((i) => i.key)).toEqual(['today', 'abhyas', 'add', 'progress', 'me']);
-    expect(addSlot(barItems(DEFAULT_TABS))).toEqual({ index: 2, count: 5 });
+  it('the bar a new user starts with is three tabs, Today · Progress · Me, with ➕ floating above its middle as "Log"', () => {
+    const items = barItems(DEFAULT_TABS);
+    expect(items.map((i) => i.key)).toEqual(['today', 'add', 'progress', 'me']);
+    expect(addFloats(items)).toBe(true);
+    expect(tabsOnly(items).map((i) => i.key)).toEqual(['today', 'progress', 'me']);
   });
 
   it('a bad value from sync can never hide Today, ➕ or Me, nor show more than two extras', () => {
-    expect(barItems('progress').map((i) => i.key)).toEqual(['today', 'abhyas', 'add', 'progress', 'me']);
+    expect(barItems('progress').map((i) => i.key)).toEqual(['today', 'add', 'progress', 'me']);
     expect(barItems(['me', 'today', 'body', 'coach', 'sleep']).map((i) => i.key)).toEqual(['today', 'body', 'add', 'coach', 'me']);
   });
 
@@ -48,6 +50,20 @@ describe('barItems', () => {
     expect(addSlot(barItems(['progress']))).toEqual({ index: 1, count: 4 });
     expect(addSlot(barItems([]))).toEqual({ index: 1, count: 3 });
     expect(addSlot(barItems(['progress', 'coach']))).toEqual({ index: 2, count: 5 });
+  });
+
+  it('➕ floats only when no slot is in the middle: with one extra tab or three, never with none or two', () => {
+    expect(addFloats(barItems(['progress']))).toBe(true);
+    expect(addFloats(barItems(['progress', 'abhyas']))).toBe(false);
+    expect(addFloats(barItems([]))).toBe(false);
+  });
+
+  it('tabsOnly keeps every tab in its order and drops ➕ alone', () => {
+    for (const tabs of [[], ['progress'], ['progress', 'abhyas']]) {
+      const items = barItems(tabs);
+      expect(tabsOnly(items)).toEqual(items.filter((i) => i.key !== 'add'));
+      expect(tabsOnly(items)).toHaveLength(items.length - 1);
+    }
   });
 
   it('gives each extra tab its item for Customize, the same the bar shows', () => {
@@ -93,21 +109,33 @@ describe('viewedDate: the day ➕ adds to', () => {
 });
 
 describe('meRows', () => {
-  it('lists the pages in a plain order, with Progress while it is not a tab', () => {
-    expect(meRows([]).map((r) => r.key)).toEqual(['coach', 'progress', 'body', 'plan', 'abhyas', 'saved', 'grocery', 'recipes', 'customize', 'chapter', 'settings', 'guide']);
-    expect(meRows(['progress']).map((r) => r.key)).toEqual(['coach', 'body', 'plan', 'abhyas', 'saved', 'grocery', 'recipes', 'customize', 'chapter', 'settings', 'guide']);
+  it('is a short list in a plain order, with Progress second while it is not a tab', () => {
+    expect(meRows(['progress']).map((r) => r.key)).toEqual(['plan', 'abhyas', 'body', 'coach', 'saved', 'chapter', 'settings']);
+    expect(meRows([]).map((r) => r.key)).toEqual(['plan', 'progress', 'abhyas', 'body', 'coach', 'saved', 'chapter', 'settings']);
   });
 
-  it('has an Abhyas row above Saved meals to the Abhyas page, whether or not Abhyas is on the bar', () => {
+  it('has an Abhyas row to the Abhyas page, whether or not Abhyas is on the bar', () => {
     for (const tabs of [[], ['abhyas'], ['progress', 'abhyas']]) {
-      const rows = meRows(tabs);
-      expect(rows.find((r) => r.key === 'abhyas')).toEqual({ key: 'abhyas', icon: 'book-outline', labelKey: 'abhyas', href: '/abhyas' });
-      expect(rows.findIndex((r) => r.key === 'abhyas')).toBe(rows.findIndex((r) => r.key === 'saved') - 1);
+      expect(meRows(tabs).find((r) => r.key === 'abhyas')).toEqual({ key: 'abhyas', icon: 'book-outline', labelKey: 'abhyas', subKey: 'me_abhyas_sub', href: '/abhyas' });
     }
   });
 
-  it('has a Customize row before Settings, to the tabs and the cards on Today', () => {
-    expect(meRows([]).find((r) => r.key === 'customize')).toMatchObject({ labelKey: 'me_customize', subKey: 'me_customize_sub', href: '/customize' });
+  it('leaves Customize, the guide, the grocery list and the recipes to the pages they live in', () => {
+    const keys = meRows([]).map((r) => r.key);
+    for (const gone of ['customize', 'guide', 'grocery', 'recipes']) expect(keys).not.toContain(gone);
+    // The plan row opens the Food page, where the recipes and the grocery list are.
+    expect(meRows([]).find((r) => r.key === 'plan')).toMatchObject({ labelKey: 'me_plan', subKey: 'me_plan_sub', href: '/food?s=plan' });
+  });
+
+  it('every row but Saved meals says in a line what is inside, in all three languages', () => {
+    for (const lang of ['en', 'mr', 'hi'] as const) {
+      const t = makeT(lang);
+      for (const r of meRows([])) {
+        if (r.key === 'saved' || r.key === 'progress') continue;
+        expect(r.subKey).toBeTruthy();
+        expect(t(r.subKey!)).not.toBe(r.subKey);
+      }
+    }
   });
 
   it('every row goes somewhere: a page, or a sheet', () => {
@@ -118,11 +146,8 @@ describe('meRows', () => {
     expect(meRows([]).find((r) => r.key === 'chapter')).toEqual({ key: 'chapter', icon: 'flag-outline', labelKey: 'me_chapter', subKey: 'me_chapter_sub', sheet: 'chapter' });
   });
 
-  it('the grocery list opens as a sheet, and Recipes is its own row to the recipes on Food', () => {
-    const rows = meRows([]);
-    expect(rows.find((r) => r.key === 'grocery')).toMatchObject({ labelKey: 'grocery_title', sheet: 'grocery' });
-    expect(rows.find((r) => r.key === 'recipes')).toMatchObject({ labelKey: 'recipes', href: '/food?s=recipes' });
-    expect(rows.find((r) => r.key === 'saved')).toMatchObject({ sheet: 'savedMeals' });
+  it('Saved meals opens its sheet on Me', () => {
+    expect(meRows([]).find((r) => r.key === 'saved')).toMatchObject({ sheet: 'savedMeals' });
   });
 
   it('every page a row opens has its screen file', () => {

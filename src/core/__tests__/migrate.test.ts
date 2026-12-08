@@ -81,7 +81,7 @@ describe('migrateState', () => {
 
   it('marks the result as the current version and is idempotent', () => {
     const once = migrateState(v1);
-    expect(once.version).toBe(8);
+    expect(once.version).toBe(9);
     const twice = migrateState(once);
     expect(twice).toEqual(once);
   });
@@ -156,7 +156,7 @@ describe('migrateState', () => {
       },
     };
     const out = migrateState(v5, NOW);
-    expect(out.version).toBe(8);
+    expect(out.version).toBe(9);
     expect(out.routine.slots.every((s) => typeof s.share === 'number')).toBe(true);
     expect(out.routine.slots.find((s) => s.id === 'lunch')!.share).toBe(35);
     expect(out.routine.slots.some((s) => s.type === 'dinner')).toBe(true);
@@ -206,12 +206,13 @@ describe('migrateState', () => {
     expect((s.settings as unknown as Record<string, unknown>).glassMl).toBeUndefined();
     expect(migrateState({ ...v1, settings: { ...v1.settings, glassMl: 750 } }).settings.bottleMl).toBe(750);
     expect(s.settings.walkGoalMin).toBe(30);
-    expect(s.settings.tabs).toEqual(['abhyas', 'progress']);
+    // Version 8 put Abhyas beside Progress, and version 9 took it away again, the store having no Abhyas list.
+    expect(s.settings.tabs).toEqual(['progress']);
     expect(s.settings.features).toEqual({ breaks: false, mantra: false, autoPlates: false });
     expect(s.settings.reminders).toEqual({ mealPrompt: true, abhyas: true, checklist: true, fillYesterday: false, planWeek: false, weeklyReport: false, away: false, water: false, sleepCheckin: false, dayReview: false });
     // "Day so far" comes at its default time on a store from before it existed.
     expect(s.settings.checklistTimes).toEqual(['21:30']);
-    expect(s.settings.todayCards.filter((c) => c.on).map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas']);
+    expect(s.settings.todayCards.filter((c) => c.on).map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk']);
   });
 
   it('version 7: a choice made after the migration survives the next load, and a bad tab list is cleaned', () => {
@@ -739,10 +740,11 @@ describe('settings in an odd shape, from sync or an old file', () => {
   const FEATURES = { breaks: false, mantra: false, autoPlates: false };
   const REMINDERS = { mealPrompt: true, abhyas: true, checklist: true, fillYesterday: false, planWeek: false, weeklyReport: false, away: false, water: false, sleepCheckin: false, dayReview: false };
 
-  it('the Today cards: every known card once, in the order stored, the unknown and second copies dropped, the missing ones added off but Abhyas, new in version 8', () => {
+  it('the Today cards: every known card once, in the order stored, the unknown and second copies dropped, the missing ones added off', () => {
     const cards = settingsOf({ todayCards: [{ id: 'steps', on: true }, { id: 'nope', on: true }, { id: 'menu', on: 'yes' }, { id: 'steps', on: false }] }).todayCards;
     expect(cards.map((c) => c.id)).toEqual(['steps', 'menu', 'coach', 'waterWalk', 'abhyas', 'weight', 'sleep', 'climb', 'mantra']);
-    expect(cards.filter((c) => c.on).map((c) => c.id)).toEqual(['steps', 'abhyas']);
+    // Abhyas too: version 8 put it on, and version 9 off again for a store with no Abhyas list.
+    expect(cards.filter((c) => c.on).map((c) => c.id)).toEqual(['steps']);
     expect(settingsOf({ todayCards: { menu: true } }).todayCards).toEqual(DEFAULT_TODAY_CARDS);
   });
 
@@ -1007,11 +1009,14 @@ describe("version 8: the user's own list (Abhyas)", () => {
   const tick = { id: 'a@2026-10-26', itemId: 'a', date: '2026-10-26', at: '2026-10-26T04:00:00.000Z' };
   const running = { itemId: 'a', startedAt: '2026-10-28T04:00:00.000Z' };
   const cards = (s: AppState) => s.settings.todayCards.map((c) => `${c.id}${c.on ? '' : ' off'}`);
+  // The card and the tab of version 8 stay only for a store with an Abhyas list (version 9 takes them away again from one without),
+  // so the step itself shows on a store that has one.
+  const listed = { ...v7, abhyasItems: [item] };
 
   it('gives an older store an empty list and no timer, and touches nothing logged', () => {
     const s = migrateState(v7, NOW);
     expect([s.abhyasItems, s.abhyasSessions, s.abhyasTicks, s.abhyasRunning]).toEqual([[], [], [], null]);
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     // Everything but the settings reads as it would with no step to version 8 at all.
     expect({ ...s, settings: null }).toEqual({ ...migrateState({ ...v7, version: 8 }, NOW), settings: null });
     expect(s.meals.map((m) => m.kcal)).toEqual([300]);
@@ -1053,13 +1058,16 @@ describe("version 8: the user's own list (Abhyas)", () => {
 
   it('puts the Abhyas card on Today, switched on, right after water and walk, wherever the user moved those and whatever else they switched', () => {
     const mine = [{ id: 'steps', on: true }, { id: 'menu', on: true }, { id: 'waterWalk', on: false }, { id: 'coach', on: true }];
-    expect(cards(migrateState({ ...v7, settings: { ...v7.settings, todayCards: mine } }, NOW)).slice(0, 6)).toEqual(['steps', 'menu', 'waterWalk off', 'abhyas', 'coach', 'weight off']);
+    expect(cards(migrateState({ ...listed, settings: { ...v7.settings, todayCards: mine } }, NOW)).slice(0, 6)).toEqual(['steps', 'menu', 'waterWalk off', 'abhyas', 'coach', 'weight off']);
+    // With no Abhyas list the card ends in the same place, off.
+    expect(cards(migrateState({ ...v7, settings: { ...v7.settings, todayCards: mine } }, NOW)).slice(0, 6)).toEqual(['steps', 'menu', 'waterWalk off', 'abhyas off', 'coach', 'weight off']);
     // A list from before water and walk were a card: both are added, the water and walk off as before, Abhyas on after it.
-    expect(cards(migrateState({ ...v7, settings: { ...v7.settings, todayCards: [{ id: 'menu', on: true }] } }, NOW))).toEqual(['menu', 'coach off', 'waterWalk off', 'abhyas', 'weight off', 'sleep off', 'steps off', 'climb off', 'mantra off']);
+    expect(cards(migrateState({ ...listed, settings: { ...v7.settings, todayCards: [{ id: 'menu', on: true }] } }, NOW))).toEqual(['menu', 'coach off', 'waterWalk off', 'abhyas', 'weight off', 'sleep off', 'steps off', 'climb off', 'mantra off']);
     // A list that already names Abhyas, off at the end (as a load at version 7 of this build left it), still gets it on after water and walk.
     const appended = [...DEFAULT_TODAY_CARDS.filter((c) => c.id !== 'abhyas'), { id: 'abhyas', on: false }];
-    expect(cards(migrateState({ ...v7, settings: { ...v7.settings, todayCards: appended } }, NOW)).slice(0, 5)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas', 'weight off']);
-    // A store with no cards at all gets the default list, Abhyas on in its place.
+    expect(cards(migrateState({ ...listed, settings: { ...v7.settings, todayCards: appended } }, NOW)).slice(0, 5)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas', 'weight off']);
+    // A store with no cards at all gets the default list, Abhyas in its place: on with a list, off (the default) without.
+    expect(migrateState({ ...listed, settings: { ...v7.settings, todayCards: undefined } }, NOW).settings.todayCards).toEqual(DEFAULT_TODAY_CARDS.map((c) => (c.id === 'abhyas' ? { ...c, on: true } : c)));
     expect(migrateState({ ...v7, settings: { ...v7.settings, todayCards: undefined } }, NOW).settings.todayCards).toEqual(DEFAULT_TODAY_CARDS);
   });
 
@@ -1069,14 +1077,14 @@ describe("version 8: the user's own list (Abhyas)", () => {
   });
 
   it('balances the tab bar: a store with one extra tab gets Abhyas beside it, so ➕ has two tabs each side', () => {
-    const tabs = (t: unknown, version = 7) => migrateState({ ...v7, version, settings: { ...v7.settings, tabs: t } }, NOW).settings.tabs;
+    const tabs = (t: unknown, version = 7) => migrateState({ ...listed, version, settings: { ...v7.settings, tabs: t } }, NOW).settings.tabs;
     expect(tabs(['progress'])).toEqual(['abhyas', 'progress']);
     expect(tabs(['coach'])).toEqual(['abhyas', 'coach']);
     // Two extras or none are already balanced, and a bar that already has Abhyas is the user's own: all kept.
     expect(tabs(['coach', 'body'])).toEqual(['coach', 'body']);
     expect(tabs([])).toEqual([]);
     expect(tabs(['abhyas'])).toEqual(['abhyas']);
-    // A store missing the setting takes the default, which is already balanced.
+    // A store missing the setting takes the default, Progress alone, and Abhyas joins it.
     expect(tabs(undefined)).toEqual(['abhyas', 'progress']);
     // At version 8 the bar is as the user set it.
     expect(tabs(['progress'], 8)).toEqual(['progress']);
@@ -1084,11 +1092,11 @@ describe("version 8: the user's own list (Abhyas)", () => {
 
   it('a store at version 8 keeps the card and the switch as the user set them: off, or moved', () => {
     const moved = [{ id: 'abhyas', on: true }, ...DEFAULT_TODAY_CARDS.filter((c) => c.id !== 'abhyas')];
-    const s = migrateState({ ...v7, version: 8, settings: { ...v7.settings, todayCards: moved, reminders: { abhyas: false } } }, NOW);
+    const s = migrateState({ ...listed, version: 8, settings: { ...v7.settings, todayCards: moved, reminders: { abhyas: false } } }, NOW);
     expect(s.settings.todayCards).toEqual(moved);
     expect(s.settings.reminders.abhyas).toBe(false);
     const off = DEFAULT_TODAY_CARDS.map((c) => (c.id === 'abhyas' ? { ...c, on: false } : c));
-    expect(migrateState({ ...v7, version: 8, settings: { ...v7.settings, todayCards: off } }, NOW).settings.todayCards).toEqual(off);
+    expect(migrateState({ ...listed, version: 8, settings: { ...v7.settings, todayCards: off } }, NOW).settings.todayCards).toEqual(off);
   });
 
   it('a second load changes nothing, from an older store or one at version 8', () => {
@@ -1147,7 +1155,7 @@ describe("version 8: the user's own list (Abhyas)", () => {
     const up = upgradeFile(NOW)(older);
     expect([up.abhyasItems, up.abhyasSessions, up.abhyasTicks, up.abhyasRunning]).toEqual([[], [], [], null]);
     expect(up.settings.reminders.abhyas).toBe(true);
-    expect(up.version).toBe(8);
+    expect(up.version).toBe(9);
   });
 });
 
@@ -1159,7 +1167,7 @@ describe("the solved puzzles of Today's puzzle", () => {
     const s = migrateState(v8, NOW);
     expect(s.puzzles).toEqual([]);
     expect(s.version).toBe(STATE_VERSION);
-    expect(STATE_VERSION).toBe(8);
+    expect(STATE_VERSION).toBe(9);
     expect(EMPTY_STATE.puzzles).toEqual([]);
     expect(migrateState({ ...v1, version: 7 }, NOW).puzzles).toEqual([]);
   });
@@ -1207,7 +1215,60 @@ describe("the solved puzzles of Today's puzzle", () => {
     delete file.puzzles;
     const up = upgradeFile(NOW)(file as unknown as CloudState);
     expect(up.puzzles).toEqual([]);
-    expect(up.version).toBe(8);
+    expect(up.version).toBe(9);
+  });
+});
+
+describe('version 9: the simpler layout, for someone who never used the Abhyas list', () => {
+  const v8 = { ...v1, version: 8, settings: { ...v1.settings, glassMl: undefined } };
+  const job = { id: 'a', name: 'Yoga', icon: 'leaf-outline', kind: 'repeat', days: [1, 3, 5], times: ['07:00'], order: 0, createdAt: '2026-10-20T03:00:00.000Z' };
+  const archived = { ...job, archivedAt: '2026-10-28T03:00:00.000Z' };
+  const v8Cards = (on: boolean) => DEFAULT_TODAY_CARDS.map((c) => (c.id === 'abhyas' ? { ...c, on } : c));
+  const at = (settings: Record<string, unknown>, extra: Record<string, unknown> = {}) => migrateState({ ...v8, ...extra, settings: { ...v8.settings, ...settings } }, NOW);
+
+  it('the bar version 8 gave, Today · Routine · ➕ · Progress · Me, becomes Today · Progress · Me, and the Abhyas card goes off where it stood', () => {
+    const s = at({ tabs: ['abhyas', 'progress'], todayCards: v8Cards(true) });
+    expect(s.settings.tabs).toEqual(['progress']);
+    expect(s.settings.todayCards).toEqual(v8Cards(false));
+    expect(s.version).toBe(9);
+  });
+
+  it('takes away the Abhyas tab version 8 put in front of any lone tab, and keeps the rest of the settings', () => {
+    const s = at({ tabs: ['abhyas', 'coach'], weighDay: 3, bottleMl: 750 });
+    expect(s.settings.tabs).toEqual(['coach']);
+    expect([s.settings.weighDay, s.settings.bottleMl]).toEqual([3, 750]);
+  });
+
+  it('keeps a bar the user made, with Abhyas anywhere else or not at all', () => {
+    for (const tabs of [['progress', 'abhyas'], ['abhyas'], ['coach', 'body'], ['progress'], []]) expect(at({ tabs }).settings.tabs, JSON.stringify(tabs)).toEqual(tabs);
+  });
+
+  it('keeps the bar and the card as they are for someone with an Abhyas job, even one archived since', () => {
+    for (const items of [[job], [archived]]) {
+      const s = at({ tabs: ['abhyas', 'progress'], todayCards: v8Cards(true) }, { abhyasItems: items });
+      expect(s.settings.tabs).toEqual(['abhyas', 'progress']);
+      expect(s.settings.todayCards).toEqual(v8Cards(true));
+    }
+  });
+
+  it('a store at version 9 keeps what the user chose afterwards, Abhyas on the bar and on Today with no list included', () => {
+    const s = migrateState({ ...v8, version: 9, settings: { ...v8.settings, tabs: ['abhyas', 'progress'], todayCards: v8Cards(true) } }, NOW);
+    expect(s.settings.tabs).toEqual(['abhyas', 'progress']);
+    expect(s.settings.todayCards).toEqual(v8Cards(true));
+  });
+
+  it('a second load changes nothing', () => {
+    const once = at({ tabs: ['abhyas', 'progress'], todayCards: v8Cards(true) });
+    expect(migrateState(once, NOW)).toEqual(once);
+  });
+
+  it('an account file from a version 8 build comes up the same way through a sync round', () => {
+    const file = { ...forCloud(migrateState(v8, NOW)), version: 8 } as unknown as CloudState;
+    const older = { ...file, settings: { ...file.settings, tabs: ['abhyas', 'progress'], todayCards: v8Cards(true) } } as unknown as CloudState;
+    const up = upgradeFile(NOW)(older);
+    expect(up.settings.tabs).toEqual(['progress']);
+    expect(up.settings.todayCards).toEqual(v8Cards(false));
+    expect(up.version).toBe(9);
   });
 });
 

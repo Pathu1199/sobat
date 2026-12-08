@@ -22,6 +22,7 @@ export const TITLES: Record<string, string> = {
   '/puzzle': 'zip_title',
   '/guide': 'hdr_guide',
   '/journey': 'hdr_journey',
+  '/records': 'hdr_records',
   '/photo': 'hdr_photo',
   '/scan': 'hdr_scan',
   '/memory': 'hdr_memory',

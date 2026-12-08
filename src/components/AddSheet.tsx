@@ -9,10 +9,10 @@ import {
   menuSave,
   offersPlanned,
   offersYesterday,
+  opensHome,
   plannedSummary,
-  QUICK_GAP,
+  planTaps,
   quickActions,
-  quickColumns,
   repeatItems,
   sheetMode,
   slotAllowance,
@@ -25,6 +25,7 @@ import {
   undoSteps,
   yesterdayIn,
   type AddRow,
+  type QuickAction,
   type QuickKey,
 } from '../core/addSheet';
 import { addLine, basketFromItems, basketFromLines, basketMeal, basketTotals, itemsMeal, lineOf, linesFromBasket, putLine, setCount, setGrams, slotPreview, stepCount, type BasketLine } from '../core/basket';
@@ -42,17 +43,14 @@ import { useFeedback } from '../services/feedback';
 import { useMinute } from '../services/useClock';
 import { useApp } from '../store/AppProvider';
 import { Btn, Empty, Field, Micro, Pill } from '../ui/components';
-import { chosenProps } from '../ui/chosen';
 import { IconButton } from '../ui/IconButton';
 import { SheetFrame } from '../ui/Sheet';
 import { C, F, lh, S } from '../ui/theme';
 import { addedText, type Added } from '../ui/tileWords';
-import { AbhyasCard } from './AbhyasCard';
 import { FoodRow, OneTapRow, PlannedCard, SaveAsOffer, ToolsRow } from './AddSheetRows';
 import { CustomFoodForm } from './CustomFoodForm';
 import { FoodDetailSheet } from './FoodDetailSheet';
 import { UndoLine, useUndoable } from './tiles/UndoLine';
-import { WALK_STEP_MIN } from './tiles/WalkTile';
 import { WeightSheet } from './WeightSheet';
 
 /**
@@ -85,15 +83,19 @@ export function AddSheetProvider({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The ➕ sheet logs anything: a row of quick actions at its top (Food, Water,
- * Walk, Weight, Routine; core/addSheet.ts `quickActions`) over the food
- * search. Water adds a bottle and Walk ten minutes to the date in one tap,
- * with Undo on the toast, and the sheet closes (unless foods are being
- * chosen: then it stays open with the meal as it was, and the Undo is a line
- * in the sheet, which would cover the toast); Weight opens the weight entry,
- * and closes the sheet with it unless foods are being chosen; Routine shows
- * the date's own list (the card on Today, to tick or start). While the quick
- * row shows, the sheet's title is "Add", whichever panel is on.
+ * The ➕ sheet logs anything. Opened from the ➕ it starts on its first view,
+ * "What to log?": the search box, four big tiles (Food, Water, Weight, Sleep;
+ * core/addSheet.ts `quickActions`) and the day's planned meals still open, each
+ * logged as planned in one tap (`planTaps`), the row then saying it is done
+ * with an Undo line in the sheet, which stays open for the next. Typing in the
+ * search, or Food, goes on to the food search, with a way back while it is not
+ * the only view. Water adds a bottle to the date in one tap with Undo on the
+ * toast, and the sheet closes (unless foods are being chosen: then it stays
+ * open with the meal as it was, and the Undo is a line in the sheet, which
+ * would cover the toast); Weight opens the weight entry, and closes the sheet
+ * with it unless foods are being chosen; Sleep closes the sheet for the
+ * morning check-in of the date. Opened for a slot or with foods (a meal's
+ * "Change"), or to change a menu, it starts on the food search.
  * The food search is anything eaten that is not ticked off the menu, for the
  * date and slot being looked at. Search sits at the top so its matches stay above
  * the keyboard; under it any food with a − / + and a grams box, and a bar
@@ -127,16 +129,17 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
   const [customOpen, setCustomOpen] = useState(false);
   // After a logged meal of two or more foods: its lines, offered as a saved meal, and the words saying it was logged.
   const [offer, setOffer] = useState<{ lines: PlanLine[]; logged: string } | null>(null);
-  // What the sheet shows under its quick actions: the food search, or the date's routine list.
-  const [panel, setPanel] = useState<'food' | 'routine'>('food');
-  const [weightOpen, setWeightOpen] = useState(false);
-  // Water or a walk logged with foods in the basket: the sheet stays open and covers the app's toast, so its Undo line is here, inside the sheet.
-  const addedHere = useUndoable<{ added: Added; undo: () => void }>((a) => addedText(a.added, t), t('undo'));
   const quick = quickActions(mode, isToday);
-  // The quick row's own width, once laid out: the tiles break into lines of half when a label would be cut at this text size.
-  const [rowWidth, setRowWidth] = useState<number | null>(null);
-  const columns = rowWidth === null ? quick.length : quickColumns(rowWidth, F.small, quick.length);
-  const tileWidth = rowWidth === null ? null : Math.floor((rowWidth - (columns - 1) * QUICK_GAP) / columns);
+  // The first view ("What to log?") or the food search; the way back shows while the sheet has a first view.
+  const hasHome = quick.length > 0;
+  const [panel, setPanel] = useState<'home' | 'food'>(() => (hasHome && opensHome(request, mode) ? 'home' : 'food'));
+  const [weightOpen, setWeightOpen] = useState(false);
+  // Water logged with foods in the basket: the sheet stays open and covers the app's toast, so its Undo line is here, inside the sheet.
+  const addedHere = useUndoable<{ added: Added; undo: () => void }>((a) => addedText(a.added, t), t('undo'));
+  // A planned meal logged from the first view: the sheet stays open for the next, so its Undo is a line in the sheet too.
+  const loggedHere = useUndoable<{ words: string; undo: () => void }>((a) => a.words, t('undo'));
+  // The slots logged from the first view while the sheet is open, kept in the list as done.
+  const [doneHere, setDoneHere] = useState<ReadonlySet<string>>(() => new Set());
 
   // The slot: the one asked for; else, today, the one whose turn it is; else the day's first still open.
   const { menuOn } = app;
@@ -180,6 +183,7 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
   // The same as yesterday and a saved meal add into the meal while foods are being chosen (and always while changing a menu).
   const into = addsIntoMeal(mode, basket);
   const editing = detail ? (basket.find((b) => b.foodId === detail.id) ?? null) : null;
+  const taps = panel === 'home' ? planTaps({ mode, date, today, meals: menu.meals, foods, states, done: doneHere }) : [];
 
   function pickSlot(id: string) {
     if (id === slot?.id) return;
@@ -220,6 +224,27 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
       onPress: () => runUndo(app, undoSteps({ id, date, slotId, ...before })),
     });
     onClose();
+  }
+
+  /** A planned meal logged from the first view: the row says it is done, and the Undo, a line in the sheet, takes it back as the toast's would. */
+  function logFromPlan(m: PlanMeal) {
+    const before = slotBefore(state, date, m.id);
+    const id = app.addMealFromPlan(date, m.id);
+    if (id === null) return;
+    fb.haptic('success');
+    setDoneHere((d) => new Set(d).add(m.id));
+    addedHere.clear();
+    loggedHere.show({
+      words: fill(t('toast_meal_saved'), { kcal: numberText(linesKcal(m.lines)) }),
+      undo: () => {
+        runUndo(app, undoSteps({ id, date, slotId: m.id, ...before }));
+        setDoneHere((d) => {
+          const next = new Set(d);
+          next.delete(m.id);
+          return next;
+        });
+      },
+    });
   }
 
   function atePlanned() {
@@ -299,32 +324,30 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
   }
 
   /**
-   * A quick action: a panel shows, or water or a walk is logged to the date with Undo on the toast, or the weight entry
-   * opens. Water and a walk close the sheet, unless foods are being chosen: then the sheet stays open with the meal as it was,
-   * and the Undo is a line in the sheet (the toast would be behind it).
+   * A tile of the first view: the food search shows, water is logged to the date with Undo on the toast, the weight entry
+   * opens, or the sheet closes for the sleep check-in. Water closes the sheet, unless foods are being chosen: then the sheet
+   * stays open with the meal as it was, and the Undo is a line in the sheet (the toast would be behind it).
    */
   function onQuick(key: QuickKey) {
-    if (key === 'food' || key === 'routine') {
-      setPanel(key);
+    if (key === 'food') {
+      setPanel('food');
       return;
     }
     if (key === 'weight') {
       setWeightOpen(true);
       return;
     }
-    fb.haptic('light');
-    let added: Added;
-    let undo: () => void;
-    if (key === 'water') {
-      const ml = state.settings.bottleMl;
-      const id = app.addWater(ml, date);
-      added = { kind: 'water', id, amount: ml, date };
-      undo = () => app.removeWater(id);
-    } else {
-      const id = app.logWalk(date, WALK_STEP_MIN);
-      added = { kind: 'walk', id, amount: WALK_STEP_MIN, date };
-      undo = () => app.removeActivity(id);
+    if (key === 'sleep') {
+      onClose();
+      router.push(isToday ? '/sleep' : { pathname: '/sleep', params: { date } });
+      return;
     }
+    fb.haptic('light');
+    const ml = state.settings.bottleMl;
+    const id = app.addWater(ml, date);
+    const added: Added = { kind: 'water', id, amount: ml, date };
+    const undo = () => app.removeWater(id);
+    loggedHere.clear();
     if (basket.length === 0) {
       // The sheet closes, so the toast is seen.
       fb.notify(addedText(added, t), { label: t('undo'), onPress: undo });
@@ -335,10 +358,12 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
     }
   }
 
-  function quickLabel(key: QuickKey, label: string): string {
-    if (key === 'water') return fill(t('quick_water_a11y'), { ml: state.settings.bottleMl });
-    if (key === 'walk') return fill(t('quick_walk_a11y'), { min: WALK_STEP_MIN });
-    return label;
+  /** A tile's line under its name, and what a screen reader hears: the name and the line, or for water what the tap adds. */
+  function quickSub(q: QuickAction): string {
+    return q.key === 'water' ? fill(t(q.subKey), { ml: state.settings.bottleMl }) : t(q.subKey);
+  }
+  function quickLabel(q: QuickAction): string {
+    return q.key === 'water' ? fill(t('quick_water_a11y'), { ml: state.settings.bottleMl }) : `${t(q.labelKey)}, ${quickSub(q)}`;
   }
 
   function renderRow({ item }: { item: AddRow }) {
@@ -434,9 +459,20 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
   return (
     // The shared sheet frame, kept one height so the list fills it; the food sheet opens over it.
     <SheetFrame open onClose={onClose} maxWidth={560} tall>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: S.padLg, paddingRight: 8, paddingTop: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: hasHome && panel === 'food' && !offer ? 4 : S.padLg, paddingRight: 8, paddingTop: 8 }}>
+        {hasHome && panel === 'food' && !offer ? (
+          <IconButton
+            name="chevron-back"
+            label={t('add_back')}
+            onPress={() => {
+              setPanel('home');
+              setQuery('');
+              setCustomOpen(false);
+            }}
+          />
+        ) : null}
         <Text accessibilityRole="header" style={{ flex: 1, color: C.text, fontSize: F.title, lineHeight: lh(F.title), fontWeight: '500' }}>
-          {!offer && quick.length > 0 ? t('add_any') : mode === 'plan' ? t('add_plan_title') : t('add_food')}
+          {!offer && panel === 'home' ? t('add_what') : mode === 'plan' ? t('add_plan_title') : t('add_food')}
         </Text>
         <IconButton name="close" label={t('close')} onPress={onClose} />
       </View>
@@ -456,58 +492,103 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
         </ScrollView>
       ) : (
         <>
-          {quick.length > 0 ? (
-            <View style={{ paddingHorizontal: S.padLg, paddingTop: 4, paddingBottom: 10 }}>
-              <View
-                onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
-                style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: QUICK_GAP, columnGap: QUICK_GAP }}>
-                {quick.map((q) => {
-                  const on = q.panel && panel === q.key;
-                  const label = t(q.labelKey);
-                  return (
-                    <Pressable
-                      key={q.key}
-                      onPress={() => onQuick(q.key)}
-                      accessibilityRole="button"
-                      accessibilityLabel={quickLabel(q.key, label)}
-                      {...(q.panel ? chosenProps(on) : {})}
-                      style={({ pressed }) => ({
-                        ...(tileWidth === null ? { flex: 1 } : { width: tileWidth }),
-                        minWidth: 0,
-                        minHeight: 56,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 4,
-                        paddingHorizontal: 2,
-                        borderRadius: S.radiusSm,
-                        backgroundColor: on ? C.accentSoft : C.card,
-                        opacity: pressed ? 0.8 : 1,
-                      })}>
-                      <Ionicons name={q.icon as keyof typeof Ionicons.glyphMap} size={22} color={on ? C.accentText : C.textDim} />
-                      <Text numberOfLines={1} style={{ color: on ? C.accentText : C.text, fontSize: F.small, lineHeight: lh(F.small), fontWeight: '500' }}>
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-          {addedHere.held ? (
+          {addedHere.held || loggedHere.held ? (
             <View style={{ paddingHorizontal: S.padLg, paddingBottom: 6 }}>
-              <UndoLine
-                text={addedHere.text}
-                undoLabel={addedHere.undoLabel}
-                onUndo={() => {
-                  addedHere.held?.undo();
-                  addedHere.clear();
-                }}
-              />
+              {addedHere.held ? (
+                <UndoLine
+                  text={addedHere.text}
+                  undoLabel={addedHere.undoLabel}
+                  onUndo={() => {
+                    addedHere.held?.undo();
+                    addedHere.clear();
+                  }}
+                />
+              ) : null}
+              {loggedHere.held ? (
+                <UndoLine
+                  text={loggedHere.text}
+                  undoLabel={loggedHere.undoLabel}
+                  onUndo={() => {
+                    loggedHere.held?.undo();
+                    loggedHere.clear();
+                  }}
+                />
+              ) : null}
             </View>
           ) : null}
-          {panel === 'routine' ? (
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: S.padLg, paddingBottom: S.padLg }}>
-              <AbhyasCard date={date} />
+          {/* One search box in the same place on both views, so typing on the first view keeps the keyboard as the food search takes over. */}
+          <View style={{ flexDirection: 'row', paddingHorizontal: S.padLg, paddingTop: 4, paddingBottom: panel === 'home' ? 12 : 8 }}>
+            <Field
+              value={query}
+              onChangeText={(q) => {
+                setQuery(q);
+                if (panel === 'home' && q.trim()) setPanel('food');
+              }}
+              placeholder={t('search_food')}
+              accessibilityLabel={t('search_food')}
+            />
+          </View>
+          {panel === 'home' ? (
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: S.padLg, paddingBottom: S.padLg, gap: 18 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {quick.map((q) => (
+                  <Pressable
+                    key={q.key}
+                    onPress={() => onQuick(q.key)}
+                    accessibilityRole="button"
+                    accessibilityLabel={quickLabel(q)}
+                    style={({ pressed }) => ({
+                      flexBasis: '45%',
+                      flexGrow: 1,
+                      minHeight: 96,
+                      gap: 6,
+                      padding: 14,
+                      borderRadius: S.radius,
+                      backgroundColor: C.card,
+                      opacity: pressed ? 0.8 : 1,
+                    })}>
+                    <Ionicons name={q.icon as keyof typeof Ionicons.glyphMap} size={26} color={C.accentText} />
+                    <Text style={{ color: C.text, fontSize: F.body, lineHeight: lh(F.body), fontWeight: '600' }}>{t(q.labelKey)}</Text>
+                    <Text style={{ color: C.textDim, fontSize: F.small, lineHeight: lh(F.small) }}>{quickSub(q)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              {taps.length > 0 ? (
+                <View style={{ gap: 8 }}>
+                  <Micro>{t(isToday ? 'add_from_plan' : 'add_from_plan_day')}</Micro>
+                  <View style={{ backgroundColor: C.card, borderRadius: S.radius, paddingHorizontal: 14 }}>
+                    {taps.map((tap, i) => {
+                      const m = menu.meals.find((x) => x.id === tap.slotId);
+                      if (!m) return null;
+                      const name = slotName(m);
+                      const kcal = numberText(tap.kcal);
+                      return (
+                        <View
+                          key={tap.slotId}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: i > 0 ? S.hairline : 0, borderTopColor: C.border }}>
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <Text style={{ color: C.text, fontSize: F.body, lineHeight: lh(F.body), fontWeight: '500' }}>
+                              {name}
+                              <Text style={{ color: C.textDim, fontWeight: '400' }}>{` · ${kcal} kcal`}</Text>
+                            </Text>
+                            <Text numberOfLines={2} style={{ color: C.textDim, fontSize: F.small, lineHeight: lh(F.small) }}>
+                              {plannedSummary(m.lines, foods, lang)}
+                            </Text>
+                          </View>
+                          {tap.done ? (
+                            <View accessible accessibilityLabel={`${name}, ${t('add_logged_done')}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: S.touch }}>
+                              <Ionicons name="checkmark" size={18} color={C.accentText} />
+                              <Text style={{ color: C.accentText, fontSize: F.body, lineHeight: lh(F.body), fontWeight: '600' }}>{t('add_logged_done')}</Text>
+                            </View>
+                          ) : (
+                            <Btn small label={t('add_log_one')} accessibilityLabel={fill(t('add_log_slot_a11y'), { slot: name, kcal })} onPress={() => logFromPlan(m)} />
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
             </ScrollView>
           ) : (
             <>
@@ -518,9 +599,6 @@ function AddSheet({ request, onClose }: { request: AddRequest; onClose: () => vo
                   ))}
                 </ScrollView>
                 {lineText ? <Text style={{ color: lineColor, fontSize: F.small, lineHeight: lh(F.small), paddingHorizontal: S.padLg }}>{lineText}</Text> : null}
-                <View style={{ flexDirection: 'row', paddingHorizontal: S.padLg, paddingTop: 4 }}>
-                  <Field value={query} onChangeText={setQuery} placeholder={t('search_food')} accessibilityLabel={t('search_food')} />
-                </View>
               </View>
               <FlatList
                 data={rows}

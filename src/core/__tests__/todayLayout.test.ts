@@ -5,8 +5,8 @@ const on = (id: string) => ({ id, on: true });
 const off = (id: string) => ({ id, on: false });
 
 describe('todayBlocks', () => {
-  it('shows the menu, the coach line, Water and Walk and the Abhyas list by default', () => {
-    expect(todayBlocks(undefined)).toEqual([{ kind: 'menu' }, { kind: 'coach' }, { kind: 'waterWalk' }, { kind: 'abhyas' }]);
+  it('shows the menu, the coach line and Water and Walk by default, three cards and no more', () => {
+    expect(todayBlocks(undefined)).toEqual([{ kind: 'menu' }, { kind: 'coach' }, { kind: 'waterWalk' }]);
   });
 
   it('shows the Abhyas list on every day, in its place, and nothing for it while its card is off', () => {

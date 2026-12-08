@@ -156,6 +156,16 @@ export default function SettingsScreen() {
         ) : null}
 
         <SectionHeader title={t('general')} icon={<Ionicons name="options-outline" size={13} color={C.textFaint} />} />
+        {/* The bar's tabs and Today's cards: moved here from Me's list, which keeps only the everyday places. */}
+        <Card>
+          <ListRow
+            icon={<Ionicons name="grid-outline" size={16} color={C.textDim} />}
+            title={t('me_customize')}
+            sub={t('me_customize_sub')}
+            onPress={() => router.push('/customize' as never)}
+            trailing={<Ionicons name="chevron-forward" size={16} color={C.textFaint} />}
+          />
+        </Card>
         <Card>
           <Micro>{t('language')}</Micro>
           <Row style={{ gap: 8 }}>

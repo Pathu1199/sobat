@@ -28,7 +28,7 @@ const EXTRA: Record<TabId, BarItem> = {
   abhyas: { key: 'abhyas', route: 'abhyas', icon: 'book-outline', labelKey: 'abhyas' },
 };
 
-/** Today, the extras, Me, with ➕ inserted in the middle: Today · Routine · ➕ · Progress · Me by default (Routine is the tab id `abhyas`). */
+/** Today, the extras, Me, with ➕ inserted in the middle: Today · ➕ · Progress · Me by default, where ➕ floats (`addFloats`). */
 export function barItems(tabs: unknown): BarItem[] {
   const around = [TODAY, ...normalizeTabs(tabs).map((id) => EXTRA[id]), ME];
   const middle = Math.floor(around.length / 2);
@@ -50,25 +50,39 @@ export function addSlot(items: BarItem[]): { index: number; count: number } {
   return { index: items.findIndex((i) => i.route === null), count: items.length };
 }
 
-/** A sheet a Me row opens over Me instead of a page: the saved meals, this week's grocery list, or "Start a new chapter". */
-export type MeSheet = 'savedMeals' | 'grocery' | 'chapter';
+/**
+ * Whether ➕ leaves the bar and floats above its middle as a labelled pill ("Log"). With an even number of items no slot is in
+ * the middle (Today · ➕ · Progress · Me would put ➕ off to one side), so the tabs share the bar evenly and ➕ rises above its
+ * centre; with an odd number ➕ keeps its slot in the middle, as before.
+ */
+export function addFloats(items: BarItem[]): boolean {
+  return items.length % 2 === 0;
+}
+
+/** The bar's tabs alone, without ➕, for a bar where ➕ floats. */
+export function tabsOnly(items: BarItem[]): BarItem[] {
+  return items.filter((i) => i.route !== null);
+}
+
+/** A sheet a Me row opens over Me instead of a page: the saved meals, or "Start a new chapter". This week's grocery list opens from the diet plan. */
+export type MeSheet = 'savedMeals' | 'chapter';
 export type MeRow = { key: string; icon: string; labelKey: string; subKey?: string; href?: string; sheet?: MeSheet };
 
-/** Me's plain list. Rows are data: a new one is one entry here. */
+/**
+ * Me's plain list, short on purpose: the plan (with the grocery list, the foods and the recipes inside it), the Abhyas list,
+ * Body, the coach, saved meals, a new chapter and Settings (with Customize and the guide inside it). Rows are data: a new one is
+ * one entry here.
+ */
 export function meRows(tabs: unknown): MeRow[] {
   const rows: MeRow[] = [
-    { key: 'coach', icon: 'chatbubble-ellipses-outline', labelKey: 'me_coach', href: '/coach' },
-    { key: 'body', icon: 'body-outline', labelKey: 'tab_body', subKey: 'me_body_sub', href: '/body' },
-    { key: 'plan', icon: 'calendar-outline', labelKey: 'me_plan', href: '/food?s=plan' },
+    { key: 'plan', icon: 'calendar-outline', labelKey: 'me_plan', subKey: 'me_plan_sub', href: '/food?s=plan' },
     // Always here, on the bar or not: the user's own list is one tap from Me.
-    { key: 'abhyas', icon: 'book-outline', labelKey: 'abhyas', href: '/abhyas' },
+    { key: 'abhyas', icon: 'book-outline', labelKey: 'abhyas', subKey: 'me_abhyas_sub', href: '/abhyas' },
+    { key: 'body', icon: 'body-outline', labelKey: 'tab_body', subKey: 'me_body_sub', href: '/body' },
+    { key: 'coach', icon: 'chatbubble-ellipses-outline', labelKey: 'me_coach', subKey: 'me_coach_sub', href: '/coach' },
     { key: 'saved', icon: 'bookmark-outline', labelKey: 'me_saved', sheet: 'savedMeals' },
-    { key: 'grocery', icon: 'basket-outline', labelKey: 'grocery_title', sheet: 'grocery' },
-    { key: 'recipes', icon: 'restaurant-outline', labelKey: 'recipes', href: '/food?s=recipes' },
-    { key: 'customize', icon: 'options-outline', labelKey: 'me_customize', subKey: 'me_customize_sub', href: '/customize' },
     { key: 'chapter', icon: 'flag-outline', labelKey: 'me_chapter', subKey: 'me_chapter_sub', sheet: 'chapter' },
-    { key: 'settings', icon: 'settings-outline', labelKey: 'settings', href: '/settings' },
-    { key: 'guide', icon: 'help-circle-outline', labelKey: 'hdr_guide', href: '/guide' },
+    { key: 'settings', icon: 'settings-outline', labelKey: 'settings', subKey: 'me_settings_sub', href: '/settings' },
   ];
   // Progress taken off the bar stays one tap away.
   if (!normalizeTabs(tabs).includes('progress')) rows.splice(1, 0, { key: 'progress', icon: 'trending-up-outline', labelKey: 'tab_progress', href: '/progress' });

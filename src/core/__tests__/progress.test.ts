@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fullDays, monthCells, monthMarks, monthSteps, oldProgressLink, recentIntake, shiftMonth, weightIsStale } from '../progress';
+import { fullDays, lastSevenDays, monthCells, monthMarks, monthSteps, oldProgressLink, recentIntake, shiftMonth, weekCount, weekLook, weightIsStale } from '../progress';
 import type { DayRecord } from '../record';
 
 describe('monthCells', () => {
@@ -142,5 +142,44 @@ describe('older links to the sections Progress had', () => {
     expect(oldProgressLink(undefined)).toBeNull();
     // A repeated ?s= names no one section.
     expect(oldProgressLink(['coach', 'charts'])).toBeNull();
+  });
+});
+
+describe('the last seven days on Progress', () => {
+  // Wednesday 28 October 2026; the person started on the 23rd.
+  const TODAY = '2026-10-28';
+  const SINCE = '2026-10-23';
+  const r = (state: DayRecord['state'], fromPlan = false, nothingEaten = false): DayRecord => ({ state, fromPlan, nothingEaten });
+  const recordOn = (d: string): DayRecord =>
+    d === '2026-10-24' ? r('full', false, true) : d === '2026-10-25' ? r('off') : d === '2026-10-26' ? r('partial') : d === TODAY ? r('partial') : r('full');
+  const perfectOn = (d: string) => d === '2026-10-27' || d === '2026-10-22';
+  const days = lastSevenDays({ today: TODAY, since: SINCE, recordOn, perfectOn });
+
+  it('is the seven days up to today, oldest first, each with its weekday and date', () => {
+    expect(days.map((d) => d.date)).toEqual(['2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27', '2026-10-28']);
+    expect(days.map((d) => d.weekday)).toEqual([4, 5, 6, 0, 1, 2, 3]);
+    expect(days[6]).toMatchObject({ day: 28, isToday: true });
+    expect(days.filter((d) => d.isToday)).toHaveLength(1);
+  });
+
+  it('draws each day by its mark: before the start empty, all skipped grey, free, missing, perfect gold, today still going', () => {
+    expect(days.map((d) => d.look)).toEqual(['empty', 'full', 'skipped', 'free', 'missing', 'gold', 'today']);
+    // A perfect day before the start is still empty: the record starts on the start.
+    expect(days[0].mark).toBe('none');
+  });
+
+  it('weekLook: gold wins over any dot, but not over a day before the start', () => {
+    expect(weekLook('full', true)).toBe('gold');
+    expect(weekLook('skipped', true)).toBe('gold');
+    expect(weekLook('none', true)).toBe('empty');
+    expect(weekLook('unplanned', false)).toBe('empty');
+    expect(weekLook('planned', false)).toBe('empty');
+  });
+
+  it('counts the full days, and of how many: free days and days before the start left out, as fullDays does', () => {
+    expect(weekCount(days)).toEqual({ n: 2, of: 5 });
+    const dates = days.map((d) => d.date);
+    expect(weekCount(days)).toEqual(fullDays(dates, recordOn, TODAY, SINCE));
+    expect(weekCount([])).toEqual({ n: 0, of: 0 });
   });
 });
