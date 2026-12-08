@@ -19,8 +19,8 @@ describe('extra tabs', () => {
 
   it('cleans a damaged list from sync first, so the fixed tabs are never hidden', () => {
     expect(toggleTab(['progress', 'nope', 'progress'], 'coach')).toEqual({ tabs: ['progress', 'coach'], full: false });
-    // Anything not a list is the default bar, already full (Abhyas and Progress), so a third cannot come in.
-    expect(toggleTab('x', 'coach')).toEqual({ tabs: ['abhyas', 'progress'], full: true });
+    // Anything not a list is the default bar, Progress alone, so one more comes in beside it.
+    expect(toggleTab('x', 'coach')).toEqual({ tabs: ['progress', 'coach'], full: false });
     // A tab already on the bar cannot come in twice.
     expect(replaceTab(['progress', 'coach'], 'progress', 'coach')).toEqual(['coach']);
   });
@@ -42,7 +42,7 @@ describe('extra tabs', () => {
 describe("Today's cards", () => {
   it('a card switched on joins the end of the ones that are on; switched off it keeps its place', () => {
     const on = toggleCard(DEFAULT_TODAY_CARDS, 'climb');
-    expect(onIds(on)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas', 'climb']);
+    expect(onIds(on)).toEqual(['menu', 'coach', 'waterWalk', 'climb']);
     expect(toggleCard(on, 'coach').map((c) => c.id)).toEqual(on.map((c) => c.id));
     expect(toggleCard(on, 'coach').find((c) => c.id === 'coach')?.on).toBe(false);
     // Every card is still there once.
@@ -50,10 +50,10 @@ describe("Today's cards", () => {
   });
 
   it('moves among the cards that are on, and not past either end', () => {
-    expect(onIds(moveCard(DEFAULT_TODAY_CARDS, 'waterWalk', -1))).toEqual(['menu', 'waterWalk', 'coach', 'abhyas']);
-    expect(onIds(moveCard(DEFAULT_TODAY_CARDS, 'waterWalk', 1))).toEqual(['menu', 'coach', 'abhyas', 'waterWalk']);
+    expect(onIds(moveCard(DEFAULT_TODAY_CARDS, 'waterWalk', -1))).toEqual(['menu', 'waterWalk', 'coach']);
+    expect(onIds(moveCard(DEFAULT_TODAY_CARDS, 'coach', 1))).toEqual(['menu', 'waterWalk', 'coach']);
     expect(moveCard(DEFAULT_TODAY_CARDS, 'menu', -1)).toEqual(DEFAULT_TODAY_CARDS);
-    expect(moveCard(DEFAULT_TODAY_CARDS, 'abhyas', 1)).toEqual(DEFAULT_TODAY_CARDS);
+    expect(moveCard(DEFAULT_TODAY_CARDS, 'waterWalk', 1)).toEqual(DEFAULT_TODAY_CARDS);
     // A card that is off does not move.
     expect(moveCard(DEFAULT_TODAY_CARDS, 'climb', -1)).toEqual(DEFAULT_TODAY_CARDS);
   });
@@ -78,21 +78,21 @@ describe("Today's cards", () => {
 
   it('lists the cards on and off for the page, the day\'s line only while it is switched on in Settings', () => {
     const cards = toggleCard(DEFAULT_TODAY_CARDS, 'mantra');
-    expect(cardsShown(cards, true).on.map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas', 'mantra']);
-    expect(cardsShown(cards, false).on.map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas']);
-    expect(cardsShown(DEFAULT_TODAY_CARDS, true).off.map((c) => c.id)).toEqual(['weight', 'sleep', 'steps', 'climb', 'mantra']);
-    expect(cardsShown(DEFAULT_TODAY_CARDS, false).off.map((c) => c.id)).toEqual(['weight', 'sleep', 'steps', 'climb']);
+    expect(cardsShown(cards, true).on.map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk', 'mantra']);
+    expect(cardsShown(cards, false).on.map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk']);
+    expect(cardsShown(DEFAULT_TODAY_CARDS, true).off.map((c) => c.id)).toEqual(['abhyas', 'weight', 'sleep', 'steps', 'climb', 'mantra']);
+    expect(cardsShown(DEFAULT_TODAY_CARDS, false).off.map((c) => c.id)).toEqual(['abhyas', 'weight', 'sleep', 'steps', 'climb']);
   });
 
   it('after a move says the card\'s new place among those shown, and which of its buttons keeps the focus', () => {
     const cards = moveCard(DEFAULT_TODAY_CARDS, 'waterWalk', -1);
     // Moved up to the middle: up is still there, so the focus stays on it.
-    expect(afterMove(cards, 'waterWalk', -1, true)).toEqual({ n: 2, m: 4, focus: 'up' });
+    expect(afterMove(cards, 'waterWalk', -1, true)).toEqual({ n: 2, m: 3, focus: 'up' });
     // Moved up to the top: up is gone there, so the focus goes to its down button.
-    expect(afterMove(moveCard(cards, 'waterWalk', -1), 'waterWalk', -1, true)).toEqual({ n: 1, m: 4, focus: 'down' });
+    expect(afterMove(moveCard(cards, 'waterWalk', -1), 'waterWalk', -1, true)).toEqual({ n: 1, m: 3, focus: 'down' });
     // Moved down to the bottom: down is gone, so up.
-    expect(afterMove(moveCard(DEFAULT_TODAY_CARDS, 'waterWalk', 1), 'waterWalk', 1, true)).toEqual({ n: 4, m: 4, focus: 'up' });
-    expect(afterMove(moveCard(DEFAULT_TODAY_CARDS, 'menu', 1), 'menu', 1, true)).toEqual({ n: 2, m: 4, focus: 'down' });
+    expect(afterMove(moveCard(DEFAULT_TODAY_CARDS, 'coach', 1), 'coach', 1, true)).toEqual({ n: 3, m: 3, focus: 'up' });
+    expect(afterMove(moveCard(DEFAULT_TODAY_CARDS, 'menu', 1), 'menu', 1, true)).toEqual({ n: 2, m: 3, focus: 'down' });
     // The day's line, on but not shown, is not counted.
     const withLine = [
       { id: 'menu' as const, on: true },
@@ -107,7 +107,7 @@ describe("Today's cards", () => {
 
   it('resets to the default tabs and cards, as copies', () => {
     const d = defaultCustomize();
-    expect(d).toEqual({ tabs: ['abhyas', 'progress'], todayCards: DEFAULT_TODAY_CARDS });
+    expect(d).toEqual({ tabs: ['progress'], todayCards: DEFAULT_TODAY_CARDS });
     d.todayCards[0].on = false;
     expect(DEFAULT_TODAY_CARDS[0].on).toBe(true);
   });

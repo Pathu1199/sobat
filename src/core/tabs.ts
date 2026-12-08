@@ -7,13 +7,13 @@ import type { TabId, TodayCardId } from './types';
  */
 export const TAB_IDS: TabId[] = ['progress', 'coach', 'body', 'sleep', 'plan', 'abhyas'];
 export const MAX_EXTRA_TABS = 2;
-/** Two tabs each side of ➕, so the bar is balanced: Today · Routine · ➕ · Progress · Me (Routine is the tab id `abhyas`). */
-export const DEFAULT_TABS: TabId[] = ['abhyas', 'progress'];
+/** Progress alone: Today · Progress · Me, with ➕ floating above the bar's middle as "Log" (core/bar.ts, `addFloats`). Routine and the rest are one tap away in Me. */
+export const DEFAULT_TABS: TabId[] = ['progress'];
 
 export const TODAY_CARD_IDS: TodayCardId[] = ['menu', 'coach', 'waterWalk', 'abhyas', 'weight', 'sleep', 'steps', 'climb', 'mantra'];
 
-/** The day's menu, the coach line, the water and walk tiles and the Abhyas list are on; the rest can be added. */
-export const DEFAULT_TODAY_CARDS: { id: TodayCardId; on: boolean }[] = TODAY_CARD_IDS.map((id) => ({ id, on: id === 'menu' || id === 'coach' || id === 'waterWalk' || id === 'abhyas' }));
+/** The day's menu, the coach line, and the water and walk tiles are on; the rest, the Abhyas list among them, can be added in Customize. */
+export const DEFAULT_TODAY_CARDS: { id: TodayCardId; on: boolean }[] = TODAY_CARD_IDS.map((id) => ({ id, on: id === 'menu' || id === 'coach' || id === 'waterWalk' }));
 
 /** Known ids only, each once, at most two. Anything that is not a list gets the default. */
 export function normalizeTabs(tabs: unknown): TabId[] {

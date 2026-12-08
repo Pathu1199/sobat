@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_HEIGHT, barBottom, barHeight, clearOfBar, floatBottom, PLUS_CLEAR_GAP, PLUS_LIFT, PLUS_SIZE, TAB_ICON, TAB_LABEL, TAB_PILL, tabLabelSize } from '../barGeometry';
+import { ADD_RISE, BAR_HEIGHT, barBottom, barHeight, clearOfBar, floatBottom, PILL_RISE, PLUS_CLEAR_GAP, PLUS_LIFT, PLUS_SIZE, TAB_ICON, TAB_LABEL, TAB_PILL, tabLabelSize } from '../barGeometry';
 import { lh, S, TEXT_SCALES } from '../theme';
 
 describe('the tab bar', () => {
@@ -40,24 +40,27 @@ describe('the tab bar', () => {
     expect(barBottom(8, false)).toBe(8);
   });
 
-  it('keeps a floating thing 8 above the top of ➕: the bar, its padding and the lift, in points from the screen bottom', () => {
+  it('keeps a floating thing 8 above the top of ➕: the bar, its padding and the rise, in points from the screen bottom', () => {
     expect(PLUS_CLEAR_GAP).toBe(8);
-    // Written out, not from the module's own sum: 60 + 6 + 28 + 8, and 10 on the web; a 34 point inset replaces the padding.
-    expect(clearOfBar(1, 0, false)).toBe(102);
-    expect(clearOfBar(1, 0, true)).toBe(106);
-    expect(clearOfBar(1, 34, false)).toBe(130);
+    // ➕ rises 58 as the "Log" pill (48 tall, 10 above the bar), more than the 28 of the round ➕, so what floats clears the higher.
+    expect(PILL_RISE).toBe(58);
+    expect(ADD_RISE).toBe(58);
+    // Written out, not from the module's own sum: 60 + 6 + 58 + 8, and 10 on the web; a 34 point inset replaces the padding.
+    expect(clearOfBar(1, 0, false)).toBe(132);
+    expect(clearOfBar(1, 0, true)).toBe(136);
+    expect(clearOfBar(1, 34, false)).toBe(160);
     // The bar grows with the text size (64 at 1.25), and so does what must clear it.
-    expect(clearOfBar(1.25, 34, false)).toBe(134);
+    expect(clearOfBar(1.25, 34, false)).toBe(164);
   });
 });
 
 describe('floatBottom', () => {
   it('on a phone is the clearance above the bar and ➕, whatever gap a wide screen would take', () => {
     expect(floatBottom(false, 1, 0, false, 24)).toBe(clearOfBar(1, 0, false));
-    expect(floatBottom(false, 1, 0, false, 20)).toBe(102);
+    expect(floatBottom(false, 1, 0, false, 20)).toBe(132);
     expect(floatBottom(false, 1.25, 34, true, 20)).toBe(clearOfBar(1.25, 34, true));
-    // ➕'s top is at 60 + 6 + 28 = 94 from the screen bottom at the default text size; the old hard-coded 96 (the Break toast) left 2 points, and so does nothing now.
-    expect(floatBottom(false, 1, 0, false, 20)).toBeGreaterThanOrEqual(94 + PLUS_CLEAR_GAP);
+    // The pill's top is at 60 + 6 + 58 = 124 from the screen bottom at the default text size (the round ➕'s at 94): a toast clears both.
+    expect(floatBottom(false, 1, 0, false, 20)).toBeGreaterThanOrEqual(124 + PLUS_CLEAR_GAP);
   });
 
   it('on a wide screen, which has no bar, is the gap above the bottom safe area', () => {

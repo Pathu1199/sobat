@@ -4,6 +4,7 @@ import { ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import Svg, { Circle } from 'react-native-svg';
 import { numberText } from '../i18n';
 import { useEased, useEntrance } from './animated';
+import { ADD_RISE } from './barGeometry';
 import { chosenProps } from './chosen';
 import { STAT_MIN_SCALE, statScale, valueRuns } from './statFit';
 import { C, F, lh, lift, MICRO, onThemeChange, S } from './theme';
@@ -52,7 +53,8 @@ export function Screen({
       keyboardShouldPersistTaps="handled">
       {refreshing ? <ActivityIndicator color={C.accent} /> : null}
       {children}
-      <View style={{ height: 56 }} />
+      {/* The page's end clears ➕ where it rises above the bar, as a circle or as the floating pill. */}
+      <View style={{ height: ADD_RISE + 16 }} />
     </Scroller>
   );
 }

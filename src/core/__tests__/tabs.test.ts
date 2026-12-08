@@ -20,15 +20,15 @@ describe('normalizeTabs', () => {
   });
 
   it('gives the default to anything that is not a list', () => {
-    expect(normalizeTabs(undefined)).toEqual(['abhyas', 'progress']);
-    expect(normalizeTabs('progress')).toEqual(['abhyas', 'progress']);
+    expect(normalizeTabs(undefined)).toEqual(['progress']);
+    expect(normalizeTabs('progress')).toEqual(['progress']);
   });
 });
 
 describe('DEFAULT_TODAY_CARDS', () => {
-  it('has the menu, the coach line, water and walk and Abhyas on, in that order, and every other card off', () => {
+  it('has the menu, the coach line and water and walk on, in that order, and every other card off, Abhyas among them', () => {
     expect(DEFAULT_TODAY_CARDS.map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas', 'weight', 'sleep', 'steps', 'climb', 'mantra']);
-    expect(DEFAULT_TODAY_CARDS.filter((c) => c.on).map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk', 'abhyas']);
+    expect(DEFAULT_TODAY_CARDS.filter((c) => c.on).map((c) => c.id)).toEqual(['menu', 'coach', 'waterWalk']);
   });
 });
 
