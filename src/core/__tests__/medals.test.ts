@@ -15,6 +15,7 @@ import {
   nextMedals,
   nextWin,
   shelf,
+  shelfPreview,
   shelfSpoken,
   shelfWords,
   STREAK_MEDALS,
@@ -228,6 +229,36 @@ describe('shelf', () => {
     const celebrated = [MEDALS_SEEDED, 'medal:week:a:b:2026-10-12'];
     const tiles = shelf({ ...none, weeks, celebrated, jobNames: { 'a:b': 'Odd' } });
     expect(tiles.filter((x) => x.track === 'week')).toEqual([{ key: 'week:a:b', track: 'week', n: 1, earned: true, name: 'Odd', count: 2 }]);
+  });
+});
+
+describe('shelfPreview: three medals for Progress', () => {
+  it('shows the highest earned of each track, in the shelf\'s order, three at most', () => {
+    const weeks = [
+      { itemId: 'yoga', monday: '2026-10-12', name: 'Yoga' },
+      { itemId: 'run', monday: '2026-10-19', name: 'Run' },
+    ];
+    const tiles = shelf({ ...none, meals: { now: 7, best: 7 }, lostKg: 2.3, weeks, totalKg: 4 });
+    expect(shelfPreview(tiles).map((x) => x.key)).toEqual(['medal:meals:7', 'medal:kg', 'medal:halfway']);
+    // More room: one perfect week (the first job's), never a second of the same track.
+    expect(shelfPreview(tiles, 5).map((x) => x.key)).toEqual(['medal:meals:7', 'medal:kg', 'medal:halfway', 'week:yoga', 'next:medal:meals:21']);
+  });
+
+  it('fills the places left with the next medals to earn, faded, and shows only those before the first is earned', () => {
+    const one = shelf({ ...none, meals: { now: 3, best: 3 } });
+    expect(shelfPreview(one).map((x) => [x.key, x.earned])).toEqual([
+      ['medal:meals:3', true],
+      ['next:medal:meals:7', false],
+      ['next:medal:kg:1', false],
+    ]);
+    expect(shelfPreview(shelf(none)).every((x) => !x.earned)).toBe(true);
+    expect(shelfPreview(shelf(none))).toHaveLength(3);
+  });
+
+  it('gives fewer when the shelf has fewer, and none from an empty one', () => {
+    const tiles = shelf({ ...none, meals: { now: 100, best: 100 }, challengesDone: 100, totalKg: 0 });
+    expect(shelfPreview(tiles).every((x) => x.earned)).toBe(true);
+    expect(shelfPreview([])).toEqual([]);
   });
 });
 

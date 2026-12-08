@@ -1,27 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useGame } from '../../components/useGame';
-import { NutrientCard } from '../../components/NutrientCard';
-import { RecordCalendar } from '../../components/RecordCalendar';
-import { ShieldNote } from '../../components/ShieldNote';
-import { StreakTile } from '../../components/tiles/StreakTile';
-import { TileRow } from '../../components/tiles/TileRow';
+import { LastSevenDays } from '../../components/LastSevenDays';
+import { StreakCard } from '../../components/StreakCard';
 import { TopBarActions } from '../../components/TopBarActions';
-import { TrophyShelf } from '../../components/TrophyShelf';
+import { useGame } from '../../components/useGame';
 import { WeightTrendCard } from '../../components/WeightTrendCard';
 import { abhyasProgress } from '../../core/abhyasView';
-import { mondayOf, weekDates } from '../../core/date';
-import { fullDays, oldProgressLink, recentIntake } from '../../core/progress';
-import { lostWords, oneDecimal } from '../../core/tileText';
-import { stripSince } from '../../core/weekStrip';
-import { fill, makeT, numberText } from '../../i18n';
+import { oldProgressLink } from '../../core/progress';
+import { fill, makeT } from '../../i18n';
 import { useNow } from '../../services/useClock';
 import { useApp } from '../../store/AppProvider';
-import { useRecordOn } from '../../store/useRecordOn';
-import { Bar, Btn, Card, Divider, Micro, Row, Small, StatQuad } from '../../ui/components';
-import { Sheet } from '../../ui/Sheet';
+import { Bar, Card, Divider, Micro } from '../../ui/components';
 import { C, F, lh, S } from '../../ui/theme';
 import { Page } from '../../ui/TopBar';
 
@@ -49,72 +40,25 @@ export default function ProgressTab() {
 }
 
 /**
- * The trophy room: the one weight card (the smoothed weight, its change, the
- * line and the goal; a tap opens the weight entry); the Streak tile with the
- * shield's gold note under it; Lost, To go and this week's full days; the
- * trophy shelf, every medal earned and the next of each; the record calendar,
- * a gold star on each perfect day; and one card with the last seven days'
- * average against the goal, the routine row while the user has a list,
- * today's nutrition a tap away, the climb as one row (the mountain on the
- * climb page) and History and Reports as links.
+ * Progress, in three cards and a row or two: the weight (the smoothed weight, its change, the line, the start and the goal; a tap
+ * opens the weight entry), the last seven days (a circle a day, how many were fully logged and the average eaten, the reports
+ * and the calendar), and the streak with three medals (the whole shelf a tap away, with the calendar). Under them the climb and,
+ * while the user has a list, the routine's week. Today's nutrition is on Food, and History there too.
  */
 function Progress() {
   const app = useApp();
   const router = useRouter();
   const g = useGame();
-  const { state, targets, today } = app;
-  const lang = state.profile.lang;
+  const lang = app.state.profile.lang;
   const t = makeT(lang);
-  const [nutrition, setNutrition] = useState(false);
-  const since = stripSince(state.profile, state.meals, today);
-  const recordOn = useRecordOn();
-  const full = useMemo(() => fullDays(weekDates(mondayOf(today)), recordOn, today, since), [recordOn, today, since]);
-  // Every complete day, meals all skipped too; free days, days with meals missing and days before the start left out; calories as logged.
-  const intake = useMemo(() => recentIntake({ today, since, meals: state.meals, recordOn }), [today, since, state.meals, recordOn]);
-  const kg = t('unit_kg');
-  const lost = lostWords(g.plan.lostKg);
-  const avgOff = intake !== null && Math.abs(intake.avg - targets.kcal) > targets.kcal * 0.05;
   const strong = { color: C.text, fontSize: F.body, lineHeight: lh(F.body), fontWeight: '500' } as const;
 
   return (
     <Page title={t('tab_progress')} alt={lang === 'en' ? undefined : t('tab_progress')} right={<TopBarActions />}>
       <WeightTrendCard />
-
-      {/* On Progress the Streak tile is only the tile: a tap here would open the page it is on. */}
-      <TileRow>
-        <StreakTile />
-        <View style={{ flex: 1 }} />
-      </TileRow>
-      {app.streakDays > 0 ? <ShieldNote covered={app.streakCovered} /> : null}
-
+      <LastSevenDays />
+      <StreakCard />
       <Card>
-        <StatQuad
-          items={[
-            { label: t(lost.key), value: `${lost.kg} ${kg}`, color: g.plan.lostKg > 0 ? C.green : undefined },
-            { label: t('plan_to_go'), value: `${oneDecimal(g.plan.toGoKg)} ${kg}` },
-            { label: t('progress_logged'), value: fill(t('progress_logged_value'), { n: full.n, m: full.of }) },
-          ]}
-        />
-      </Card>
-
-      <TrophyShelf />
-
-      <RecordCalendar />
-
-      <Card>
-        <Small color={avgOff ? C.amber : C.textDim}>
-          {intake ? fill(t('progress_avg'), { avg: numberText(intake.avg), goal: numberText(targets.kcal) }) : t('progress_avg_none')}
-        </Small>
-        <AbhyasWeek />
-        <Pressable
-          onPress={() => setNutrition(true)}
-          accessibilityRole="button"
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: S.touch, opacity: pressed ? 0.7 : 1 })}>
-          <Ionicons name="nutrition-outline" size={20} color={C.violet} />
-          <Text style={[strong, { flex: 1 }]}>{t('nutrition_today')}</Text>
-          <Ionicons name="chevron-forward" size={16} color={C.textFaint} />
-        </Pressable>
-        <Divider />
         <Pressable
           onPress={() => router.push('/journey')}
           accessibilityRole="button"
@@ -127,16 +71,8 @@ function Progress() {
           </View>
           <Ionicons name="chevron-forward" size={16} color={C.textFaint} />
         </Pressable>
-        <Divider />
-        <Row style={{ gap: 8 }}>
-          <Btn small tone="ghost" label={t('history')} onPress={() => router.push('/history')} style={{ flex: 1 }} />
-          <Btn small tone="ghost" label={t('rep_title')} onPress={() => router.push('/reports')} style={{ flex: 1 }} />
-        </Row>
+        <AbhyasWeek />
       </Card>
-
-      <Sheet open={nutrition} title={t('nutrition_today')} onClose={() => setNutrition(false)}>
-        <NutrientCard bare onNavigate={() => setNutrition(false)} />
-      </Sheet>
     </Page>
   );
 }
@@ -154,18 +90,22 @@ function AbhyasWeek() {
   const p = abhyasProgress(app.abhyas, app.today, now);
   if (!p) return null;
   const facts = [p.total > 0 ? fill(t('abh_week'), { n: p.done, m: p.total }) : null, p.streak > 0 ? fill(t('abh_streak_n'), { n: p.streak }) : null].filter((x): x is string => x !== null);
+  // Under the climb, in the same card.
   return (
-    <Pressable
-      onPress={() => router.push('/abhyas')}
-      accessibilityRole="button"
-      accessibilityLabel={[t('abhyas'), ...facts].join(', ')}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: S.touch, opacity: pressed ? 0.7 : 1 })}>
-      <Ionicons name="book-outline" size={20} color={C.accentText} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: C.text, fontSize: F.body, lineHeight: lh(F.body), fontWeight: '500' }}>{t('abhyas')}</Text>
-        {facts.length > 0 ? <Micro color={C.textDim}>{facts.join(' · ')}</Micro> : null}
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={C.textFaint} />
-    </Pressable>
+    <>
+      <Divider />
+      <Pressable
+        onPress={() => router.push('/abhyas')}
+        accessibilityRole="button"
+        accessibilityLabel={[t('abhyas'), ...facts].join(', ')}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: S.touch, opacity: pressed ? 0.7 : 1 })}>
+        <Ionicons name="book-outline" size={20} color={C.accentText} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: C.text, fontSize: F.body, lineHeight: lh(F.body), fontWeight: '500' }}>{t('abhyas')}</Text>
+          {facts.length > 0 ? <Micro color={C.textDim}>{facts.join(' · ')}</Micro> : null}
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={C.textFaint} />
+      </Pressable>
+    </>
   );
 }

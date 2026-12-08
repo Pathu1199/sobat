@@ -192,6 +192,21 @@ export function shelf(input: MedalInput): ShelfTile[] {
   return tiles;
 }
 
+/**
+ * A few medals for Progress, out of the shelf: the highest earned of each track (one perfect week, the first), in the shelf's
+ * order, and, while fewer than `count` are earned, the next ones to earn, faded. The whole shelf is a tap away.
+ */
+export function shelfPreview(tiles: readonly ShelfTile[], count = 3): ShelfTile[] {
+  const best = new Map<MedalTrack, ShelfTile>();
+  for (const tile of tiles) {
+    if (!tile.earned) continue;
+    const had = best.get(tile.track);
+    if (!had || (tile.track !== 'week' && tile.n > had.n)) best.set(tile.track, tile);
+  }
+  const earned = [...best.values()].sort((a, b) => TRACKS.indexOf(a.track) - TRACKS.indexOf(b.track));
+  return [...earned, ...tiles.filter((tile) => !tile.earned)].slice(0, count);
+}
+
 /** What a medal's face carries: its number for a streak, a kilo or challenges, ½ halfway, ★ at the goal, ✓ for a perfect week. */
 export function medalFace(track: MedalTrack, n: number): string {
   if (track === 'halfway') return '½';

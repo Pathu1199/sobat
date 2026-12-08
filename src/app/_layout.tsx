@@ -174,6 +174,7 @@ function AppShell() {
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="admin" options={{ title: t('hdr_admin') }} />
         <Stack.Screen name="journey" options={{ title: t('hdr_journey') }} />
+        <Stack.Screen name="records" options={{ title: t('hdr_records') }} />
         <Stack.Screen name="history" options={{ title: t('hdr_history') }} />
         <Stack.Screen name="reports" options={{ title: t('rep_title') }} />
         <Stack.Screen name="puzzle" options={{ title: t('zip_title') }} />

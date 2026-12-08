@@ -10,7 +10,7 @@ import { isCompleteMark, markOf, type StripMark } from './weekStrip';
  * marked as on the week strip, and how far it steps), this week's full days
  * and of how many, the last seven days' average, when a weigh-in is too old to speak for now,
  * and where the old links to Progress's sections go. Months are 'YYYY-MM'.
- * Pure.
+ * Also the last seven days as Progress draws them, a circle a day. Pure.
  */
 export type MonthCell = ISODate | null;
 
@@ -87,4 +87,38 @@ export function oldProgressLink(s: unknown): '/coach' | '/growth' | null {
   if (s === 'coach') return '/coach';
   if (s === 'charts') return '/growth';
   return null;
+}
+
+/**
+ * How Progress draws a day of the last seven: a full day is a filled circle with a check, a perfect day (core/perfect.ts) gold
+ * with a star, a free day a soft circle with a dash, today (until it is full) an outline with its date, a past day with meals
+ * missing an amber ring, a day of meals all skipped a grey circle, and a day before the start or with nothing planned an empty
+ * ring. A perfect day is gold whatever its dot would be, as on the calendar.
+ */
+export type WeekLook = 'full' | 'gold' | 'free' | 'today' | 'missing' | 'skipped' | 'empty';
+
+export function weekLook(mark: StripMark, perfect: boolean): WeekLook {
+  if (mark === 'none') return 'empty';
+  if (perfect) return 'gold';
+  if (mark === 'full') return 'full';
+  if (mark === 'off') return 'free';
+  if (mark === 'today') return 'today';
+  if (mark === 'missing') return 'missing';
+  if (mark === 'skipped') return 'skipped';
+  return 'empty';
+}
+
+export type WeekDay = { date: ISODate; weekday: number; day: number; mark: StripMark; light: boolean; look: WeekLook; isToday: boolean };
+
+/** The last seven days, oldest first and today last, each with its mark (`markOf`, as on the strip) and how Progress draws it. */
+export function lastSevenDays(input: { today: ISODate; since: ISODate; recordOn: (date: ISODate) => DayRecord; perfectOn: (date: ISODate) => boolean }): WeekDay[] {
+  return lastNDates(7, input.today).map((date) => {
+    const { mark, light } = markOf(input.recordOn(date), date, input.today, input.since);
+    return { date, weekday: weekdayOf(date), day: Number(date.slice(8, 10)), mark, light, look: weekLook(mark, date >= input.since && input.perfectOn(date)), isToday: date === input.today };
+  });
+}
+
+/** Of the seven days, how many the strip marks full (`n`), and of how many that can be (`of`): free days and days before the start left out, as `fullDays`. */
+export function weekCount(days: readonly Pick<WeekDay, 'mark'>[]): { n: number; of: number } {
+  return { n: days.filter((d) => d.mark === 'full').length, of: days.filter((d) => d.mark !== 'off' && d.mark !== 'none').length };
 }
