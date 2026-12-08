@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import foodsJson from '../../data/foods.json';
 import { avoidedFoodIds, DEFAULT_ROUTINE, NEUTRAL_ROUTINE, ruleForFood, type Routine } from '../routine';
 import type { FoodItem } from '../types';
-import { alignWeekPlan, balanceDay, buildWeekPlan, dayStatus, dayTotals, lineInfo, mealTotals, planDayFor, plannedKcal, roleOf, swapsFor, type WeekPlan } from '../weekPlan';
+import { alignWeekPlan, balanceDay, buildWeekPlan, dayStatus, dayTotals, lineInfo, mealTotals, planDayFor, plannedKcal, roleOf, sameKcalSwaps, swapsFor, type WeekPlan } from '../weekPlan';
 
 const foods = foodsJson as FoodItem[];
 const byId = (id: string) => foods.find((f) => f.id === id)!;
@@ -23,6 +23,40 @@ describe('weekPlan', () => {
     const i = lineInfo({ foodId: 'chapati', unit: 'piece', qty: 2 }, foods)!;
     expect(i.grams).toBe(80);
     expect(i.kcal).toBeGreaterThan(200);
+  });
+
+  it('offers other bhaji at about the same calories, any usal for an usal, what is at home first', () => {
+    const vatana = { foodId: 'vatana-usal', unit: 'katori', qty: 1 };
+    const kcal = lineInfo(vatana, foods)!.kcal;
+    const list = sameKcalSwaps(vatana, foods, new Set(), new Set(['matki-usal']));
+    // Matki usal is a dal by its category, and still stands in for vatana usal, first because it is at home.
+    expect(list[0]).toMatchObject({ line: { foodId: 'matki-usal' }, home: true });
+    expect(list.slice(1).every((s) => !s.home)).toBe(true);
+    // Each amount is set to the calories: quarters of a katori, a quarter's worth off at most, within half to two and a half.
+    for (const s of list) {
+      const quarter = lineInfo({ ...s.line, qty: 0.25 }, foods)!.kcal;
+      expect(s.line.qty % 0.25).toBe(0);
+      expect(s.line.qty).toBeGreaterThanOrEqual(0.5);
+      expect(s.line.qty).toBeLessThanOrEqual(2.5);
+      if (s.line.qty > 0.5 && s.line.qty < 2.5) expect(Math.abs(s.kcal - kcal)).toBeLessThanOrEqual(quarter / 2 + 1);
+    }
+    expect(list.every((s) => s.line.foodId !== 'vatana-usal')).toBe(true);
+    // With nothing at home, the other usals come before the bhaji: matki usal is offered for vatana usal.
+    const usals = sameKcalSwaps(vatana, foods, new Set(), new Set());
+    const firstBhaji = usals.findIndex((s) => !byId(s.line.foodId).tags.includes('usal'));
+    expect(usals.slice(0, firstBhaji).map((s) => s.line.foodId)).toContain('matki-usal');
+    expect(usals.slice(firstBhaji).every((s) => !byId(s.line.foodId).tags.includes('usal'))).toBe(true);
+  });
+
+  it('never offers a food avoided, fried or meat, and counts breads whole', () => {
+    const list = sameKcalSwaps({ foodId: 'chapati', unit: 'piece', qty: 2 }, foods, new Set(['phulka']), new Set());
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.some((s) => s.line.foodId === 'phulka')).toBe(false);
+    for (const s of list) {
+      const f = byId(s.line.foodId);
+      expect(f.tags.includes('fried') || f.tags.includes('nonveg')).toBe(false);
+      expect(Number.isInteger(s.line.qty)).toBe(true);
+    }
   });
 
   it('offers same-kind swaps with their calorie change: bhakri for chapati, keeping the count', () => {

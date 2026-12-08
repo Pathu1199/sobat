@@ -148,6 +148,11 @@ describe('suggestMeals dietary filters', () => {
     const ids = suggestMeals(foods as never, 900, { noEgg: true }).map((o) => o.food.id);
     expect(ids).not.toContain('egg-bhurji');
   });
+
+  it('puts what is at home first, then the best protein', () => {
+    expect(suggestMeals(foods as never, 900).map((o) => o.food.id)[0]).toBe('chicken-sukka');
+    expect(suggestMeals(foods as never, 900, { home: new Set(['dal']) }).map((o) => o.food.id)[0]).toBe('dal');
+  });
 });
 
 describe('dailyTargets never puts a deficit where it does not belong', () => {

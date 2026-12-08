@@ -1,6 +1,3 @@
-// Nothing opens this sheet at the moment, and it is kept on purpose: "What can I eat now?" suggestions are off by default
-// in the redesign, which gave the old Suggest action no entry point, and the code stays so one can be added without
-// writing it anew.
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -21,9 +18,10 @@ import { FoodThumb } from './FoodDetailSheet';
 import { RecipeSheet } from './RecipeSheet';
 
 /**
- * "What can I eat now?" Foods that fit what is left today, best protein
- * first, never from the avoid list; the ones with a recipe say so and open
- * it. Shown only when asked, never pushed onto the screen.
+ * "What can I eat now?" Foods that fit what is left today, what is at home
+ * first and then the best protein, never from the avoid list; the ones with a
+ * recipe say so and open it. Shown only when asked (Today's "What can I eat?"
+ * line), never pushed onto the screen.
  */
 export function SuggestSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const app = useApp();
@@ -37,9 +35,9 @@ export function SuggestSheet({ open, onClose }: { open: boolean; onClose: () => 
   const list = useMemo(() => {
     const avoided = avoidedFoodIds(state.routine);
     const room = Math.max(120, budget.remaining);
-    const all = suggestMeals(foods, room, { ...dietFrom(state.memory), minKcal: OPTION_MIN_KCAL }).filter((o) => !avoided.has(o.food.id));
+    const all = suggestMeals(foods, room, { ...dietFrom(state.memory), minKcal: OPTION_MIN_KCAL, home: app.home }).filter((o) => !avoided.has(o.food.id));
     return onlyRecipes ? all.filter((o) => recipeFor(o.food.id)) : all;
-  }, [foods, state.routine, state.memory, budget.remaining, onlyRecipes]);
+  }, [foods, state.routine, state.memory, budget.remaining, onlyRecipes, app.home]);
 
   function logOne(foodId: string) {
     const food = foods.find((f) => f.id === foodId);
@@ -68,7 +66,7 @@ export function SuggestSheet({ open, onClose }: { open: boolean; onClose: () => 
               <ListRow
                 icon={<FoodThumb food={o.food} lang={lang} size={40} />}
                 title={foodName(o.food, lang)}
-                sub={`${o.grams} g · ${o.protein} g ${t('protein').toLowerCase()}${rec ? ` · ${t(`recipe_${rec.style}`)}` : ''}`}
+                sub={`${app.home.has(o.food.id) ? `${t('grocery_at_home')} · ` : ''}${o.grams} g · ${o.protein} g ${t('protein').toLowerCase()}${rec ? ` · ${t(`recipe_${rec.style}`)}` : ''}`}
                 value={String(o.kcal)}
                 valueUnit="kcal"
                 onPress={rec ? () => setRecipe(rec) : () => logOne(o.food.id)}

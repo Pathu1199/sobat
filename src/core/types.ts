@@ -319,6 +319,8 @@ export type AppState = {
   activities: ActivityLog[];
   /** Grocery lines ticked off, each week's on its own (core/grocery.ts `GroceryTicks`); an older version kept one week, `{ week, ids }`, which is still read. */
   groceryTicks?: Record<string, string[]> | { week: string; ids: string[] } | null;
+  /** The foods ticked as at home on the shopping list, kept until unticked (core/pantry.ts). Replaces the weekly ticks above, which nothing writes now. */
+  pantry: import('./pantry').PantryItem[];
   /** The menu of each date that was written: edited, or carried over from the old week plan. Other dates show as they start (see core/menu.ts). */
   menus: import('./menu').DayMenu[];
   /** The days Today's puzzle was solved: one record a day, the seconds it took and the level it was (core/puzzleDay.ts). */

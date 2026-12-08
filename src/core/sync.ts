@@ -82,6 +82,9 @@ export const COLLECTIONS: {
   // Today's puzzle: one solved record per date, so a day solved on two devices is one record (the usual rule picks which: this
   // device's when both sides have one, else whichever side changed it). A record is the user's own win and is kept like any other.
   { key: 'puzzles', idOf: (r) => String(r.date) },
+  // What is at home: one record per food, so a food ticked on the phone and another on the PC both stay, and one unticked on
+  // either side goes on both (core/pantry.ts).
+  { key: 'pantry', idOf: (r) => String(r.id) },
 ];
 
 /**

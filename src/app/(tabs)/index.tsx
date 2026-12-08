@@ -11,6 +11,7 @@ import { DayReview } from '../../components/DayReview';
 import { IntakeCard } from '../../components/IntakeCard';
 import { MantraCard } from '../../components/MantraCard';
 import { MealSheet } from '../../components/MealSheet';
+import { PlanAhead } from '../../components/PlanAhead';
 import { RemindersBanner } from '../../components/RemindersBanner';
 import { StepsCard } from '../../components/StepsCard';
 import { StreakPill } from '../../components/StreakPill';
@@ -118,7 +119,14 @@ export default function TodayScreen() {
       {/* A day still to come has no night to check in yet, so todayBlocks leaves its Sleep tile out; the day's line shows only while it is switched on. */}
       {withReview(todayBlocks(state.settings.todayCards, mode, state.settings.features.mantra), review).map((b, i) => {
         if (b.kind === 'review') return <DayReview key="review" />;
-        if (b.kind === 'menu') return <DayMenu key="menu" date={viewed} view={view} menu={menu} onOpenMeal={setOpenMeal} />;
+        // Today, under the menu: what to eat now and tomorrow's bhaji, and on a Sunday, once, next week's (components/PlanAhead.tsx).
+        if (b.kind === 'menu')
+          return (
+            <React.Fragment key="menu">
+              <DayMenu date={viewed} view={view} menu={menu} onOpenMeal={setOpenMeal} />
+              {mode === 'today' ? <PlanAhead /> : null}
+            </React.Fragment>
+          );
         // The coach and the mantra speak about now; nothing is drunk or walked on a day still to come.
         if (b.kind === 'coach') return mode === 'today' ? <CoachLine key="coach" /> : null;
         // Keyed by the date, so "Added … · Undo" and the sheet of one day never stay on screen for another.

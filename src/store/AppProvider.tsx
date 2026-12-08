@@ -49,7 +49,7 @@ import { waterMlOn } from '../core/tileText';
 import { withWaterAdded, withWaterRemoved } from '../core/tiles';
 import { isOffDay } from '../core/week';
 import { stripSince } from '../core/weekStrip';
-import { groceryThisWeek, toggleTick } from '../core/grocery';
+import { homeSet, togglePantry } from '../core/pantry';
 import { withSolved } from '../core/puzzleDay';
 import { pruneSpend, spentOn, type PlanLine, type Routine, type SpendLog } from '../core/routine';
 import type { WorkSchedule } from '../core/schedule';
@@ -73,6 +73,8 @@ type Ctx = {
   foods: FoodItem[];
   /** Every food a planned line or a saved meal can name: the database and the person's own, whatever the diet filter shows. */
   planFoods: FoodItem[];
+  /** The foods ticked as at home today (fresh ones for a week from their tick; core/pantry.ts). */
+  home: Set<string>;
   exercises: Exercise[];
   today: string;
   /** Local hour, 0 to 23, kept fresh by the clock rather than read during render. */
@@ -196,7 +198,8 @@ type Ctx = {
   stopAbhyas: () => void;
   /** Today's puzzle solved: the record of its date added once; a date already solved keeps the faster time. Nothing else is stored about the puzzle. */
   solvePuzzle: (log: PuzzleLog) => void;
-  toggleGrocery: (week: string, foodId: string) => void;
+  /** A food ticked as at home, or unticked: it stays at home until unticked, a fresh one for a week (core/pantry.ts). */
+  togglePantry: (foodId: string) => void;
   setSchedule: (s: Partial<WorkSchedule>) => void;
   addSpend: (s: Pick<SpendLog, 'category' | 'rupees' | 'spreadDays'>) => void;
   removeSpend: (id: string) => void;
@@ -429,6 +432,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [today, state.menus, state.routine, planFoods, fit],
   );
 
+  const home = useMemo(() => homeSet(state.pantry, planFoods, today), [state.pantry, planFoods, today]);
+
   const value = useMemo<Ctx>(() => {
     const targets = dailyTargets(state.profile);
     const todayMeals = state.meals.filter((m) => m.date === today);
@@ -447,6 +452,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       state,
       foods: foodsForDiet(planFoods, state.settings.diet),
       planFoods,
+      home,
       exercises: EXERCISES,
       today,
       hour,
@@ -645,7 +651,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addActivity: (a) => update((s) => ({ ...s, activities: [...(s.activities ?? []), a] })),
       removeActivity: (id) => update((s) => ({ ...s, activities: (s.activities ?? []).filter((x) => x.id !== id) })),
       burnedToday,
-      toggleGrocery: (week, foodId) => update((s) => ({ ...s, groceryTicks: toggleTick(s.groceryTicks, week, foodId, groceryThisWeek(today)) })),
+      togglePantry: (foodId) => update((s) => ({ ...s, pantry: togglePantry(s.pantry ?? [], foodId, allFoods(s.customFoods), new Date()) })),
       // A day's challenge is kept among the celebrated ids for a fortnight, so the list never grows by one a day for good.
       markCelebrated: (ids) => update((s) => ({ ...s, celebrated: withCelebrated(s.celebrated, ids, today) })),
       abhyas,
@@ -715,7 +721,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       storageError,
       exportJSON: () => JSON.stringify(state, null, 2),
     };
-  }, [state, ready, today, hour, update, storageError, saveCloudBase, readNow, switchAccount, planFoods, fit, menuOn, streakDays, bestStreakDays, lifetimeStreakDays, lifetimeBestStreakDays, streakCovered, patternMealsLeft, weekPlan, abhyas]);
+  }, [state, ready, today, hour, update, storageError, saveCloudBase, readNow, switchAccount, planFoods, fit, menuOn, streakDays, bestStreakDays, lifetimeStreakDays, lifetimeBestStreakDays, streakCovered, patternMealsLeft, weekPlan, abhyas, home]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

@@ -6,6 +6,7 @@ import { AddSheetProvider } from '../components/AddSheet';
 import { DayMenu } from '../components/DayMenu';
 import { FoodThumb } from '../components/FoodDetailSheet';
 import { GrocerySheet } from '../components/GrocerySheet';
+import { SwapOptions } from '../components/SwapOptions';
 import { toTabs } from '../components/toTabs';
 import { IconButton } from '../ui/IconButton';
 import { amountText, formatQty } from '../core/basket';
@@ -17,7 +18,7 @@ import { KCAL_FLOOR } from '../core/nutrition';
 import { balanceAvoided, defaultPlanWeek, planRowTone, planWeekRows, weekAverage, withReviewedWeek, type PlanRow, type PlanRowTone } from '../core/planWeek';
 import { avoidedFoodIds, slotLabel, weekdayOf } from '../core/routine';
 import { isOffDay } from '../core/week';
-import { balanceDay, lineInfo, swapsFor } from '../core/weekPlan';
+import { balanceDay, lineInfo } from '../core/weekPlan';
 import { fill, makeT, numberText } from '../i18n';
 import { useFeedback } from '../services/feedback';
 import { useApp } from '../store/AppProvider';
@@ -260,39 +261,20 @@ function PlanWeek({ inTab }: { inTab: boolean }) {
 
       <GrocerySheet open={grocery} onClose={() => setGrocery(false)} plan={weekPlanView(week)} monday={monday} />
 
-      {/* Another food of the same kind in this one's place, or this one taken out. */}
+      {/* Another food of the same kind in this one's place at about its calories, what is at home first, or this one taken out. */}
       <Sheet open={!!swapInfo} title={swapInfo ? fill(t('plan_swap_title'), { food: foodName(swapInfo.food, lang) }) : ''} onClose={() => setSwap(null)}>
         {swapInfo && swap && swapLine && day ? (
           <View style={{ gap: 6 }}>
             <Small color={C.textDim}>{fill(t('plan_swap_now'), { qty: formatQty(swapLine.qty), unit: `${unitName(swapInfo.unit, lang)} · ${swapInfo.grams} g`, kcal: swapInfo.kcal })}</Small>
-            {swapsFor(swapLine, app.foods, avoided).map((s) => {
-              const f = foods.find((x) => x.id === s.line.foodId);
-              const info = lineInfo(s.line, foods, lang);
-              if (!f || !info) return null;
-              return (
-                <Pressable
-                  key={s.line.foodId}
-                  onPress={() => {
-                    app.editMenuLine(day, swap.slotId, swap.idx, s.line);
-                    setSwap(null);
-                    fb.haptic('light');
-                  }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: S.touch, opacity: pressed ? 0.7 : 1 })}>
-                  <FoodThumb food={f} lang={lang} size={32} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={strong}>
-                      {foodName(f, lang)}
-                    </Text>
-                    <Text numberOfLines={1} style={small}>{`${formatQty(s.line.qty)} ${unitName(info.unit, lang)} · ${info.grams} g`}</Text>
-                  </View>
-                  <Text style={[small, { color: C.text, fontWeight: '500' }]}>{s.kcal}</Text>
-                  <Text style={[small, { color: s.diff > 0 ? C.amber : s.diff < 0 ? C.green : C.textDim, width: 44, textAlign: 'right' }]}>
-                    {s.diff === 0 ? '±0' : s.diff > 0 ? `+${s.diff}` : `${s.diff}`}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            <Small color={C.textFaint}>{t('swap_note')}</Small>
+            <SwapOptions
+              line={swapLine}
+              onPick={(next) => {
+                app.editMenuLine(day, swap.slotId, swap.idx, next);
+                setSwap(null);
+                fb.haptic('light');
+              }}
+            />
             <Btn
               small
               tone="danger"

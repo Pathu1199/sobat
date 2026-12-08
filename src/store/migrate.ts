@@ -6,6 +6,7 @@ import { addDays, isIsoDate, mondayOf, toISODate } from '../core/date';
 import { foodsForDiet } from '../core/foods';
 import { addSkip, menusFromTemplate, NOT_EDITED, settleAuto, type DayMenu } from '../core/menu';
 import { paletteOf } from '../core/palette';
+import { isPantryItem } from '../core/pantry';
 import { slotShare } from '../core/pattern';
 import { isPuzzleLog } from '../core/puzzleDay';
 import { canPlace, DEFAULT_ROUTINE, DEFAULT_SLOTS, DINNER_SLOT, NEUTRAL_ROUTINE, SKIP_PREFIX, type RoutineSlot } from '../core/routine';
@@ -430,6 +431,8 @@ export function migrateState(raw: unknown, now: Date = new Date(), movedOn: ISOD
     abhyasRunning: readRunning(raw.abhyasRunning),
     // Today's puzzle: an older store has no solved days; a record in another shape is dropped.
     puzzles: wellFormed(raw.puzzles, isPuzzleLog),
+    // What is at home: an older store has nothing ticked; a record in another shape is dropped.
+    pantry: wellFormed(raw.pantry, isPantryItem),
     openedDates: Array.isArray(raw.openedDates) ? raw.openedDates.filter((d): d is string => typeof d === 'string') : [],
   };
 }

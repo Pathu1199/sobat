@@ -192,9 +192,10 @@ export function recentFoodIds(meals: Meal[], sinceDate: ISODate, limit = 8): str
 export function suggestMeals(
   foods: FoodItem[],
   kcalMax: number,
-  opts: { vegOnly?: boolean; noEgg?: boolean; minKcal?: number } = {},
+  opts: { vegOnly?: boolean; noEgg?: boolean; minKcal?: number; /** Foods ticked as at home, put first (core/pantry.ts). */ home?: Set<string> } = {},
 ): { food: FoodItem; grams: number; kcal: number; protein: number }[] {
   const minKcal = opts.minKcal ?? 150;
+  const home = opts.home ?? new Set<string>();
   const out: { food: FoodItem; grams: number; kcal: number; protein: number }[] = [];
   for (const f of foods) {
     // Category matters as much as the tag: a dish can be nonveg without being tagged.
@@ -206,7 +207,7 @@ export function suggestMeals(
     const n = kcalForGrams(f, p.grams);
     if (n.kcal <= kcalMax && n.kcal >= minKcal) out.push({ food: f, grams: p.grams, kcal: n.kcal, protein: n.protein });
   }
-  return out.sort((a, b) => b.protein - a.protein).slice(0, 12);
+  return out.sort((a, b) => Number(home.has(b.food.id)) - Number(home.has(a.food.id)) || b.protein - a.protein).slice(0, 12);
 }
 
 /** How close a match must be for the add sheet, 0 exact to 1 anything. "poha" against chikoo (by its alias "sapota") scores about 0.59. */

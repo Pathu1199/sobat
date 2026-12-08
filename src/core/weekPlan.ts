@@ -130,6 +130,59 @@ export function swapsFor(line: PlanLine, foods: FoodItem[], avoided: Set<string>
     .slice(0, limit);
 }
 
+/** A dish that is the bhaji of its meal: a bhaji, or an usal of any kind (vatana, matki, moong, chavli). */
+export function isBhajiFood(f: FoodItem): boolean {
+  return roleOf(f) === 'bhaji' || f.tags.includes('usal');
+}
+
+/** Foods that can stand in for each other: the same kind, and any usal for any usal (matki for vatana), whatever its category. */
+function sameKind(a: FoodItem, b: FoodItem): boolean {
+  return roleOf(a) === roleOf(b) || (a.tags.includes('usal') && b.tags.includes('usal'));
+}
+
+/** The nearest kind: an usal for an usal, otherwise the same role; matki usal comes before bhindi for vatana usal. */
+function nearestKind(f: FoodItem, current: FoodItem): boolean {
+  return current.tags.includes('usal') ? f.tags.includes('usal') : roleOf(f) === roleOf(current);
+}
+
+export type KcalSwap = Swap & { /** Ticked as at home on the shopping list (core/pantry.ts). */ home: boolean };
+
+/** Measures counted whole: half a chapati or a quarter of an apple is not how a plate is planned. */
+const WHOLE_UNITS = ['piece', 'medium', 'small', 'large', 'slice'];
+
+/**
+ * What can take a line's place at about the same calories: the same kind of
+ * food (any usal for any usal), its amount set so the calories come out close
+ * (1¼ katori of matki usal for a katori of vatana usal). Quarters of a katori
+ * or vati and whole pieces, never under half or over two and a half measures
+ * (one to four pieces), so a light bhaji is not planned by the bowlful; where
+ * the limit holds an amount back, the difference shows. Foods at home first,
+ * then the nearest kind (another usal for an usal), then the closest in
+ * calories.
+ */
+export function sameKcalSwaps(line: PlanLine, foods: FoodItem[], avoided: Set<string>, home: Set<string>, limit = 12): KcalSwap[] {
+  const current = lineInfo(line, foods);
+  if (!current || current.kcal <= 0) return [];
+  return foods
+    .filter((f) => f.id !== current.food.id && !avoided.has(f.id) && sameKind(f, current.food) && !f.tags.includes('fried') && !f.tags.includes('nonveg'))
+    .map((f): (KcalSwap & { near: boolean }) | null => {
+      const unit = f.portions.some((p) => p.unit === current.unit) ? current.unit : lineFor(f).unit;
+      const one = lineInfo({ foodId: f.id, unit, qty: 1 }, foods);
+      if (!one || one.kcal <= 0) return null;
+      const whole = WHOLE_UNITS.includes(one.unit);
+      const step = whole ? 1 : 0.25;
+      const [min, max] = whole ? [1, 4] : [0.5, 2.5];
+      const qty = Math.min(max, Math.max(min, Math.round(current.kcal / one.kcal / step) * step));
+      const next: PlanLine = { foodId: f.id, unit: one.unit, qty };
+      const info = lineInfo(next, foods);
+      return info ? { line: next, kcal: info.kcal, diff: info.kcal - current.kcal, home: home.has(f.id), near: nearestKind(f, current.food) } : null;
+    })
+    .filter((s): s is KcalSwap & { near: boolean } => !!s)
+    .sort((a, b) => Number(b.home) - Number(a.home) || Number(b.near) - Number(a.near) || Math.abs(a.diff) - Math.abs(b.diff))
+    .slice(0, limit)
+    .map(({ near: _near, ...s }) => s);
+}
+
 const has = (foods: FoodItem[], id: string) => foods.some((f) => f.id === id);
 /**
  * The `i`th of `ids` the database has, turning round the list; one the person
