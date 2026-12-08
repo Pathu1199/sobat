@@ -5,6 +5,7 @@ import { formatDayMonthYear } from '../core/date';
 import { healthyWeightRange } from '../core/nutrition';
 import { ACTIVITIES, PACES, setupBlocks, setupNumber, setupProblems, setupTarget, type SetupField } from '../core/setup';
 import type { Activity, Lang, Profile, Sex } from '../core/types';
+import { RedirectToTabs } from '../components/RedirectToTabs';
 import { fill, LANG_NAMES, latinDigits, makeT, numberText } from '../i18n';
 import { useApp } from '../store/AppProvider';
 import { useAnnounce } from '../ui/announce';
@@ -25,6 +26,10 @@ const STEP_TITLES = ['setup_lang_title', 'setup_about_title', 'setup_weight_titl
  * fix, so a button that does not move on always says why; a screen reader
  * hears the title of the step it opens. Setup ends at the permissions screen
  * and then Today; the tour waits in Me → Guide.
+ *
+ * A profile that is set up already (the account's file landed while Setup was
+ * open, or a link opened it) goes to Today instead: Setup run again would
+ * write over the account's start weight, goal and first day.
  */
 export default function Onboarding() {
   const app = useApp();
@@ -42,6 +47,8 @@ export default function Onboarding() {
   const [goalWeightKg, setGoalWeightKg] = useState('');
   const [activity, setActivity] = useState<Activity>('sedentary');
   const [rate, setRate] = useState(0.5);
+  // Set by Start, so the profile this page writes does not read as one set up elsewhere.
+  const [finishing, setFinishing] = useState(false);
 
   const problems = setupProblems({ sex, birthYear, height: heightCm, weight: weightKg, goal: goalWeightKg });
   const { announce, region } = useAnnounce();
@@ -103,10 +110,13 @@ export default function Onboarding() {
 
   function finish() {
     if (problems.length > 0) return;
+    setFinishing(true);
     app.setProfile(draft);
     app.addWeight({ date: app.today, kg: draft.weightKg });
     router.replace('/permissions');
   }
+
+  if (app.state.profile.onboarded && !finishing) return <RedirectToTabs />;
 
   return (
     <Screen>

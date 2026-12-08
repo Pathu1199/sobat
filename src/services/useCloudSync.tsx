@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState, Platform } from 'react-native';
 import { parkedKey } from '../core/accounts';
+import { restoreState, type Restore } from '../core/restore';
 import { bindStart, encodeSavedBase, forCloud, inAccount, isPristine, landMerge, readSavedBase, RoundStop, sameCloud, signOutPlan, syncRound, type CloudState } from '../core/sync';
 import { CLOUD_BASE_KEY, OWNER_KEY, STATE_KEY, useApp } from '../store/AppProvider';
 import { EMPTY_STATE, STATE_VERSION } from '../store/defaults';
@@ -37,6 +38,12 @@ export type CloudSync = {
   lastSyncAt: string | null;
   /** True when everything on this device has reached the account. */
   upToDate: boolean;
+  /**
+   * Right after a sign-in on an empty device: whether the account's file is
+   * still on its way ('waiting'), could not be fetched ('failed'), or there
+   * is nothing to wait for ('none'). Setup waits for it (core/restore.ts).
+   */
+  restore: Restore;
   syncNow: () => Promise<void>;
   /** Delete the account's file, then wipe this device. */
   eraseEverywhere: () => Promise<boolean>;
@@ -61,6 +68,8 @@ export function CloudSyncProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<SyncStatus>(configured ? 'off' : 'unconfigured');
   const [error, setError] = useState<string | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  // The account a round has completed for since it signed in here: until then an empty device waits for its file.
+  const [pulledFor, setPulledFor] = useState<string | null>(null);
 
   // The file as this device last saw it, and which version that was. Read
   // only inside callbacks and effects, never for rendering: the status
@@ -179,6 +188,8 @@ export function CloudSyncProvider({ children }: { children: React.ReactNode }) {
             setStatus(inAccount(base.current, now) ? 'synced' : 'pending');
             setError(null);
             setLastSyncAt(new Date().toISOString());
+            // The account has answered (with its file, or with none for a new account): an empty device may now set up.
+            setPulledFor(uid);
           } catch (e) {
             // Whatever the new session asked for meanwhile is waiting in `again`, and starts with a pull.
             if (e instanceof RoundStop && e.reason === 'abandoned') {
@@ -218,6 +229,8 @@ export function CloudSyncProvider({ children }: { children: React.ReactNode }) {
       // Deliberate: the status mirrors the session, which only changes here.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (configured) setStatus('off');
+      // Signing in again, even to the same account, waits for its file once more: the sign-out may have emptied the device.
+      setPulledFor(null);
       return;
     }
     if (boundUid.current === user.uid || signingOut.current) return;
@@ -362,7 +375,15 @@ export function CloudSyncProvider({ children }: { children: React.ReactNode }) {
     [configured, status, storageError, readNow, user?.uid, resetAll],
   );
 
-  const value: CloudSync = { status, error, lastSyncAt, upToDate, syncNow, eraseEverywhere, signOut };
+  const restore = restoreState({
+    configured,
+    uid: user?.uid ?? null,
+    pristine: isPristine(state),
+    pulledFor,
+    failed: status === 'error' || status === 'outdated',
+  });
+
+  const value: CloudSync = { status, error, lastSyncAt, upToDate, restore, syncNow, eraseEverywhere, signOut };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

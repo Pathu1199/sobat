@@ -3,11 +3,13 @@ import React from 'react';
 import { View } from 'react-native';
 import { AddSheetProvider } from '../../components/AddSheet';
 import { NudgeToast } from '../../components/NudgeToast';
+import { RestoreGate } from '../../components/RestoreGate';
 import { Sidebar } from '../../components/Sidebar';
 import { TabBar } from '../../components/TabBar';
 import { makeT } from '../../i18n';
 import { firebaseEnabled } from '../../services/firebase';
 import { useAuth } from '../../services/useAuth';
+import { useCloudSync } from '../../services/useCloudSync';
 import { useApp } from '../../store/AppProvider';
 import { C } from '../../ui/theme';
 import { Skeleton } from '../../ui/tiles';
@@ -16,6 +18,7 @@ import { useIsWide } from '../../ui/useBreakpoint';
 export default function TabsLayout() {
   const { state, ready: stateReady } = useApp();
   const auth = useAuth();
+  const cloud = useCloudSync();
   const ready = stateReady && auth.ready;
   const wide = useIsWide();
   const t = makeT(state.profile.lang);
@@ -32,7 +35,9 @@ export default function TabsLayout() {
   }
   // Not signed in: the landing page and nothing else, on every platform.
   if (firebaseEnabled && !auth.user) return <Redirect href="/welcome" />;
-  if (!state.profile.onboarded) return <Redirect href="/onboarding" />;
+  // Not set up on this device: Setup, but only once the account has answered. Right after a sign-in the account's
+  // file is still on its way, and setting up before it lands would replace the account's profile and plan.
+  if (!state.profile.onboarded) return cloud.restore === 'none' ? <Redirect href="/onboarding" /> : <RestoreGate />;
 
   return (
     // One add sheet for the whole tab area: the ➕, the sidebar, Today's menu and the /log address all open it.
